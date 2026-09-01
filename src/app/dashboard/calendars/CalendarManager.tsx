@@ -43,15 +43,26 @@ export default function CalendarManager() {
       setNotification({ type: 'success', message })
       // Clear the URL param
       window.history.replaceState({}, '', '/dashboard/calendars')
+    } else if (searchParams.get('success') === 'outlook_connected') {
+      setNotification({ type: 'success', message: 'Outlook account connected successfully!' })
+      window.history.replaceState({}, '', '/dashboard/calendars')
     } else if (searchParams.get('error')) {
       const errorMap: Record<string, string> = {
         oauth_denied: 'Connection was cancelled',
+        access_denied: 'Connection was cancelled',
         missing_params: 'Invalid OAuth response',
+        no_code: 'Invalid OAuth response',
         expired: 'Connection request expired, please try again',
         invalid_state: 'Invalid connection state',
         db_not_configured: 'Database not configured',
+        database_error: 'Database not configured',
         token_exchange: 'Failed to exchange tokens',
+        token_exchange_failed: 'Failed to exchange tokens',
         no_email: 'Could not get email from Google',
+        user_info_failed: 'Could not get your account details from Microsoft',
+        no_calendars: 'No calendars found on that Microsoft account',
+        outlook_not_configured: 'Outlook is not set up on this deployment',
+        callback_failed: 'Connection failed, please try again',
         db_error: 'Failed to save account',
         unknown: 'An unknown error occurred',
         missing_write_permission: 'You must check BOTH permission boxes on the Google consent screen to allow MeetWith to create calendar events for your bookings. Please try again and select all permissions.',
