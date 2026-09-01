@@ -267,6 +267,13 @@ export default function CalendarManager() {
     }
   }
 
+  function handleConnectOutlook() {
+    // Unlike the Google endpoint, this one redirects straight into Microsoft's
+    // consent screen instead of returning a URL, so go to it rather than fetch it.
+    setConnectingAccount(true)
+    window.location.href = '/api/calendars/outlook/connect'
+  }
+
   async function handleReauthenticate(email?: string) {
     setConnectingAccount(true)
     try {
@@ -769,8 +776,9 @@ export default function CalendarManager() {
 
             {/* Outlook */}
             <button
-              disabled
-              className="flex items-center gap-3 p-4 rounded-xl bg-white/5 border border-white/10 text-left opacity-50 cursor-not-allowed"
+              onClick={handleConnectOutlook}
+              disabled={connectingAccount}
+              className="flex items-center gap-3 p-4 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:border-violet-500/50 transition-all text-left group"
             >
               <div className="w-10 h-10 rounded-lg bg-[#0078d4] flex items-center justify-center">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="#fff">
@@ -778,9 +786,14 @@ export default function CalendarManager() {
                 </svg>
               </div>
               <div className="flex-1">
-                <p className="font-medium text-white">Outlook Calendar</p>
-                <p className="text-xs text-gray-500">Microsoft 365 (Coming Soon)</p>
+                <p className="font-medium text-gray-900 dark:text-white">Outlook Calendar</p>
+                <p className="text-xs text-gray-500">Microsoft 365, Outlook.com</p>
               </div>
+              {connectingAccount ? (
+                <RefreshCw className="w-5 h-5 text-violet-400 animate-spin" />
+              ) : (
+                <Plus className="w-5 h-5 text-gray-400 dark:text-gray-500 group-hover:text-violet-500 dark:group-hover:text-violet-400 transition-colors" />
+              )}
             </button>
 
             {/* CalDAV */}
