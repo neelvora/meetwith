@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getClientId } from '@/lib/rateLimit'
-import { escapeHtml } from '@/lib/spamGuard'
+import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
+import { escapeHtml, isSameOrigin } from '@/lib/spamGuard'
 import {
   TURNSTILE_TOKEN_FIELD,
   turnstileRejection,
@@ -18,14 +18,33 @@ function getResend() {
 }
 
 export async function POST(request: Request) {
+  // This route reads a session but does not require one, so it is postable
+  // anonymously and mails out on every call.
+  const clientId = getClientId(request)
+
   try {
+    // The form only ever posts from a page on this site, so a request with no
+    // matching Origin did not come from it. Answered with the same 200 a real
+    // submission gets, because an error is what tells a bot to retry.
+    if (!isSameOrigin(request)) {
+      console.warn(`[feedback] dropped (bad-origin) from ${clientId}`)
+      return NextResponse.json({ success: true })
+    }
+
+    // Abuse ceiling, checked before the Turnstile call so hammering the route
+    // is refused without spending an outbound request on it.
+    const burst = checkRateLimit(`feedback-burst:${clientId}`, RATE_LIMITS.feedbackBurst)
+    if (!burst.success) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': burst.resetIn.toString() } }
+      )
+    }
+
     const session = await getServerSession(authOptions)
     const body = await request.json()
     const { feedback, email } = body
 
-    // This route reads a session but does not require one, so it is postable
-    // anonymously and mails out on every call.
-    const clientId = getClientId(request)
     const turnstile = await verifyTurnstile(body?.[TURNSTILE_TOKEN_FIELD], clientId)
     if (!turnstile.ok) {
       return turnstileRejection(turnstile, `feedback from ${clientId}`)
@@ -33,6 +52,16 @@ export async function POST(request: Request) {
 
     if (!feedback?.trim()) {
       return NextResponse.json({ error: 'Feedback is required' }, { status: 400 })
+    }
+
+    // Mail budget. Runs after every gate that could still reject, so a rejected
+    // request does not spend the sender's allowance for real feedback.
+    const perIp = checkRateLimit(`feedback:${clientId}`, RATE_LIMITS.feedback)
+    if (!perIp.success) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': perIp.resetIn.toString() } }
+      )
     }
 
     const resend = getResend()
