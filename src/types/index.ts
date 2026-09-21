@@ -33,6 +33,11 @@ export interface CalendarAccount {
   updated_at?: string
 }
 
+export type CalendarAccountSummary = Omit<
+  CalendarAccount,
+  'access_token' | 'refresh_token' | 'expires_at' | 'scope' | 'last_refresh_at'
+>
+
 export interface AvailabilityRule {
   id: string
   user_id: string

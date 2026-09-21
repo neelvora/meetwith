@@ -4,6 +4,9 @@ import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { encryptToken } from '@/lib/crypto'
 
+const ACCOUNT_COLUMNS =
+  'id, user_id, provider, provider_account_id, account_email, calendar_id, calendar_name, is_primary, include_in_availability, write_to_calendar, disconnected_at, last_error, created_at, updated_at'
+
 export async function GET() {
   const session = await getServerSession(authOptions)
 
@@ -15,7 +18,7 @@ export async function GET() {
   if (supabaseAdmin && session.user.id) {
     const { data: accounts, error } = await supabaseAdmin
       .from('calendar_accounts')
-      .select('*')
+      .select(ACCOUNT_COLUMNS)
       .eq('user_id', session.user.id)
       .order('created_at', { ascending: true })
 
@@ -37,7 +40,6 @@ export async function GET() {
           provider: 'google' as const,
           provider_account_id: session.user.email,
           account_email: session.user.email,
-          access_token: session.accessToken,
           calendar_id: 'primary',
           calendar_name: 'Primary Calendar',
           is_primary: true,
@@ -92,7 +94,7 @@ export async function POST(request: NextRequest) {
         onConflict: 'user_id,provider,provider_account_id,calendar_id',
       }
     )
-    .select()
+    .select(ACCOUNT_COLUMNS)
     .single()
 
   if (error) {
@@ -147,7 +149,7 @@ export async function PATCH(request: NextRequest) {
     .update(updates)
     .eq('user_id', session.user.id)
     .eq('calendar_id', calendarId)
-    .select()
+    .select(ACCOUNT_COLUMNS)
     .single()
 
   // If no match, check if calendarId is an email matching account_email (Google uses email as calendar ID for primary)
@@ -158,7 +160,7 @@ export async function PATCH(request: NextRequest) {
       .eq('user_id', session.user.id)
       .eq('account_email', calendarId)
       .eq('calendar_id', 'primary')
-      .select()
+      .select(ACCOUNT_COLUMNS)
       .single()
     
     data = result.data

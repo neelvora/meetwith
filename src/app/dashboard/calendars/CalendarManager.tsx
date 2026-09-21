@@ -5,7 +5,7 @@ import { useSession, signIn } from 'next-auth/react'
 import { useSearchParams } from 'next/navigation'
 import { Calendar, Plus, Check, RefreshCw, Trash2, ChevronDown, ChevronUp, Eye, Edit2, AlertCircle, ShieldAlert, Key } from 'lucide-react'
 import { Button, Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui'
-import type { CalendarAccount } from '@/types'
+import type { CalendarAccountSummary } from '@/types'
 import type { GoogleCalendar } from '@/lib/calendar/googleClient'
 
 function formatSince(timestamp: string): string {
@@ -28,7 +28,7 @@ export default function CalendarManager() {
   const { data: session, status } = useSession()
   const searchParams = useSearchParams()
   const accountsRef = useRef<HTMLDivElement>(null)
-  const [accounts, setAccounts] = useState<CalendarAccount[]>([])
+  const [accounts, setAccounts] = useState<CalendarAccountSummary[]>([])
   const [savedCalendars, setSavedCalendars] = useState<SavedCalendar[]>([])
   const [googleCalendars, setGoogleCalendars] = useState<GoogleCalendar[]>([])
   const [allCalendars, setAllCalendars] = useState<Array<GoogleCalendar & { accountEmail: string }>>([])
@@ -106,7 +106,7 @@ export default function CalendarManager() {
       const fetchedAccounts = data.accounts || []
       
       // Deduplicate accounts by email (keep the one with calendar_id if exists)
-      const accountsByEmail = new Map<string, CalendarAccount>()
+      const accountsByEmail = new Map<string, CalendarAccountSummary>()
       for (const account of fetchedAccounts) {
         const existing = accountsByEmail.get(account.account_email)
         if (!existing || (account.calendar_id && !existing.calendar_id)) {
@@ -117,7 +117,7 @@ export default function CalendarManager() {
       
       setAccounts(deduplicatedAccounts)
       // Extract saved calendar preferences
-      const saved = fetchedAccounts.map((a: CalendarAccount) => ({
+      const saved = fetchedAccounts.map((a: CalendarAccountSummary) => ({
         id: a.id,
         calendar_id: a.calendar_id,
         calendar_name: a.calendar_name,
@@ -143,7 +143,7 @@ export default function CalendarManager() {
     }
   }
   
-  async function fetchAllCalendars(accountsList: CalendarAccount[]) {
+  async function fetchAllCalendars(accountsList: CalendarAccountSummary[]) {
     setLoadingAllCalendars(true)
     try {
       const allCals: Array<GoogleCalendar & { accountEmail: string }> = []
