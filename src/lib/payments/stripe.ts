@@ -30,12 +30,15 @@ export const stripe = process.env.STRIPE_SECRET_KEY
 
 export interface CreateCheckoutParams {
   eventTypeName: string
+  description?: string
   priceInCents: number
   currency: string
-  hostStripeAccountId: string
+  hostStripeAccountId?: string | null // Connect account to pay; none means the platform account keeps it
   bookingId: string
+  paymentId?: string
   attendeeEmail: string
   attendeeName: string
+  expiresAt?: Date // When Checkout closes; matches the hold on the time
   successUrl: string
   cancelUrl: string
   platformFeePercent?: number // Default 5%
@@ -52,12 +55,15 @@ export async function createCheckoutSession(params: CreateCheckoutParams): Promi
 
   const {
     eventTypeName,
+    description,
     priceInCents,
     currency,
     hostStripeAccountId,
     bookingId,
+    paymentId,
     attendeeEmail,
     attendeeName,
+    expiresAt,
     successUrl,
     cancelUrl,
     platformFeePercent = 5,
@@ -65,6 +71,13 @@ export async function createCheckoutSession(params: CreateCheckoutParams): Promi
 
   // Calculate platform fee
   const platformFee = Math.round(priceInCents * (platformFeePercent / 100))
+
+  const metadata: Record<string, string> = {
+    booking_id: bookingId,
+    attendee_email: attendeeEmail,
+    attendee_name: attendeeName,
+  }
+  if (paymentId) metadata.payment_id = paymentId
 
   try {
     const session = await stripe.checkout.sessions.create({
@@ -78,23 +91,23 @@ export async function createCheckoutSession(params: CreateCheckoutParams): Promi
             unit_amount: priceInCents,
             product_data: {
               name: eventTypeName,
-              description: `Meeting booking with ${attendeeName}`,
+              description: description || `Meeting booking with ${attendeeName}`,
             },
           },
           quantity: 1,
         },
       ],
-      metadata: {
-        booking_id: bookingId,
-        attendee_email: attendeeEmail,
-        attendee_name: attendeeName,
-      },
-      payment_intent_data: {
-        application_fee_amount: platformFee,
-        transfer_data: {
-          destination: hostStripeAccountId,
-        },
-      },
+      metadata,
+      payment_intent_data: hostStripeAccountId
+        ? {
+            metadata,
+            application_fee_amount: platformFee,
+            transfer_data: {
+              destination: hostStripeAccountId,
+            },
+          }
+        : { metadata },
+      ...(expiresAt ? { expires_at: Math.floor(expiresAt.getTime() / 1000) } : {}),
       success_url: successUrl,
       cancel_url: cancelUrl,
     })
@@ -106,6 +119,22 @@ export async function createCheckoutSession(params: CreateCheckoutParams): Promi
   } catch (error) {
     console.error('Error creating checkout session:', error)
     return null
+  }
+}
+
+/**
+ * Close a Checkout session early, when the visitor backs out of paying.
+ * Stripe then sends checkout.session.expired like it would for a timeout.
+ */
+export async function expireCheckoutSession(sessionId: string): Promise<boolean> {
+  if (!stripe) return false
+
+  try {
+    await stripe.checkout.sessions.expire(sessionId)
+    return true
+  } catch (error) {
+    console.error('Error expiring checkout session:', error)
+    return false
   }
 }
 

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Calendar, Clock, Video, Globe, Phone, MapPin, Package, Timer } from 'lucide-react'
 import { Card, CardContent, Button } from '@/components/ui'
-import { formatCents } from '@/lib/payments/price'
+import { describeServicePrice } from '@/lib/payments/price'
 import TimeSlotPicker from './TimeSlotPicker'
 import BookingForm from './BookingForm'
 import BookingConfirmation from './BookingConfirmation'
@@ -24,14 +24,8 @@ export interface EventType {
   monthlyFeeCents?: number | null
 }
 
-/** "$250.00" or "$250.00 plus $25.00 a month", only for a paid service. */
 export function describePrice(eventType: EventType): string | null {
-  if (!eventType.isPaid || typeof eventType.priceCents !== 'number') return null
-  const price = formatCents(eventType.priceCents, eventType.currency)
-  if (typeof eventType.monthlyFeeCents === 'number' && eventType.monthlyFeeCents > 0) {
-    return `${price} plus ${formatCents(eventType.monthlyFeeCents, eventType.currency)} a month`
-  }
-  return price
+  return describeServicePrice(eventType)
 }
 
 // Color name to hex mapping (matches EventTypesClient.tsx)
@@ -54,6 +48,7 @@ interface BookingClientProps {
     welcomeMessage: string
   }
   eventTypes: EventType[]
+  notice?: string
 }
 
 type BookingStep = 'select-event' | 'select-time' | 'enter-details' | 'confirmed'
@@ -74,7 +69,7 @@ function trackEvent(username: string, eventType: string, eventData?: Record<stri
   }).catch(() => {}) // Silently ignore errors
 }
 
-export default function BookingClient({ username, user, eventTypes }: BookingClientProps) {
+export default function BookingClient({ username, user, eventTypes, notice }: BookingClientProps) {
   const [step, setStep] = useState<BookingStep>('select-event')
   const [selectedEventType, setSelectedEventType] = useState<EventType | null>(null)
   const [selectedSlot, setSelectedSlot] = useState<SelectedSlot | null>(null)
@@ -148,6 +143,14 @@ export default function BookingClient({ username, user, eventTypes }: BookingCli
             <p className="text-gray-400 text-sm max-w-md mx-auto px-4">{user.welcomeMessage}</p>
           )}
         </div>
+
+        {notice && step === 'select-event' && (
+          <Card variant="glass" className="border-amber-500/20 mb-6">
+            <CardContent className="py-4 text-center">
+              <p className="text-sm text-gray-300">{notice}</p>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Step: Select Event Type */}
         {step === 'select-event' && (

@@ -1,0 +1,213 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { createCalendarEvent } from '@/lib/calendar/googleClient'
+import { sendBookingEmails } from '@/lib/email'
+import { reportEmailResult } from '@/lib/email/send'
+import { trackBookingEvent } from '@/lib/analytics'
+import { generateAndStoreFollowUp } from '@/lib/ai/followUp'
+import { sendWebhook, buildBookingCreatedPayload } from '@/lib/webhooks'
+import { decryptToken } from '@/lib/crypto'
+import type { CalendarAccount } from '@/types'
+
+export interface ConfirmHost {
+  id: string
+  email: string
+  name?: string | null
+  timezone?: string | null
+}
+
+export interface ConfirmBooking {
+  id: string
+  start_time: string
+  end_time: string
+  duration_minutes: number
+  attendee_name: string
+  attendee_email: string
+  attendee_timezone?: string | null
+  notes?: string | null
+}
+
+export interface ConfirmResult {
+  meetLink?: string
+  calendarEventId?: string
+  externalStatus: 'created' | 'failed' | 'not_applicable'
+  warnings: string[]
+}
+
+export function buildCalendarEventText(booking: ConfirmBooking, eventTypeName?: string | null) {
+  const summary = eventTypeName
+    ? `${eventTypeName} - ${booking.attendee_name}`
+    : `Meeting with ${booking.attendee_name}`
+
+  const description = `
+Booked via MeetWith
+
+Attendee: ${booking.attendee_name}
+Email: ${booking.attendee_email}
+${booking.notes ? `\nNotes: ${booking.notes}` : ''}
+${booking.attendee_timezone ? `\nAttendee Timezone: ${booking.attendee_timezone}` : ''}
+
+---
+Manage this booking at https://www.meetwith.dev/dashboard
+  `.trim()
+
+  return { summary, description }
+}
+
+/**
+ * Everything that happens once a booking is definitely on: the calendar
+ * event, the two emails, analytics, the follow-up draft and webhooks. A free
+ * booking gets here straight from the form; a paid one only once Stripe says
+ * the payment went through. The booking row must already exist.
+ */
+export async function finalizeBooking(
+  db: SupabaseClient,
+  {
+    host,
+    booking,
+    eventTypeId,
+    eventTypeName,
+    userAgent,
+  }: {
+    host: ConfirmHost
+    booking: ConfirmBooking
+    eventTypeId?: string | null
+    eventTypeName?: string | null
+    userAgent?: string
+  }
+): Promise<ConfirmResult> {
+  const warnings: string[] = []
+  let meetLink: string | undefined
+  let calendarEventId: string | undefined
+  let externalStatus: ConfirmResult['externalStatus'] = 'not_applicable'
+  let externalError: string | undefined
+
+  const { data: calendarAccount } = await db
+    .from('calendar_accounts')
+    .select('*')
+    .eq('user_id', host.id)
+    .eq('write_to_calendar', true)
+    .single()
+
+  if (calendarAccount) {
+    const account: CalendarAccount = {
+      id: calendarAccount.id,
+      user_id: calendarAccount.user_id,
+      provider: calendarAccount.provider,
+      provider_account_id: calendarAccount.provider_account_id,
+      account_email: calendarAccount.account_email,
+      access_token: decryptToken(calendarAccount.access_token),
+      refresh_token: decryptToken(calendarAccount.refresh_token) || undefined,
+      expires_at: calendarAccount.expires_at || undefined,
+      scope: calendarAccount.scope || undefined,
+      calendar_id: calendarAccount.calendar_id || 'primary',
+      calendar_name: calendarAccount.calendar_name || undefined,
+      is_primary: calendarAccount.is_primary || false,
+      include_in_availability: calendarAccount.include_in_availability ?? true,
+      write_to_calendar: calendarAccount.write_to_calendar ?? false,
+      created_at: calendarAccount.created_at,
+    }
+
+    const text = buildCalendarEventText(booking, eventTypeName)
+
+    try {
+      const calendarEvent = await createCalendarEvent(
+        account,
+        calendarAccount.calendar_id || 'primary',
+        {
+          summary: text.summary,
+          description: text.description,
+          start: new Date(booking.start_time),
+          end: new Date(booking.end_time),
+          attendees: [booking.attendee_email],
+          conferenceDataVersion: 1,
+        }
+      )
+
+      if (calendarEvent) {
+        calendarEventId = calendarEvent.id
+        externalStatus = 'created'
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const conferenceData = (calendarEvent as any).conferenceData
+        if (conferenceData?.entryPoints) {
+          const videoEntry = conferenceData.entryPoints.find(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (ep: any) => ep.entryPointType === 'video'
+          )
+          meetLink = videoEntry?.uri
+        }
+      } else {
+        externalStatus = 'failed'
+        externalError = 'Calendar event creation returned empty result'
+        warnings.push('Calendar event could not be created, but booking was saved')
+      }
+    } catch (calendarError) {
+      console.error('Calendar event creation failed:', calendarError)
+      externalStatus = 'failed'
+      externalError = calendarError instanceof Error ? calendarError.message : 'Unknown calendar error'
+      warnings.push('Calendar event could not be created, but booking was saved')
+    }
+  }
+
+  const { error: updateError } = await db
+    .from('bookings')
+    .update({
+      external_event_id: calendarEventId || null,
+      location: meetLink || null,
+      external_status: externalStatus,
+      external_error: externalError || null,
+    })
+    .eq('id', booking.id)
+
+  if (updateError) {
+    console.error('Error recording calendar result on booking:', updateError)
+  }
+
+  const emailResult = await sendBookingEmails({
+    hostName: host.name || 'Host',
+    hostEmail: host.email,
+    attendeeName: booking.attendee_name,
+    attendeeEmail: booking.attendee_email,
+    eventName: eventTypeName || 'Meeting',
+    startTime: new Date(booking.start_time),
+    endTime: new Date(booking.end_time),
+    duration: booking.duration_minutes,
+    timezone: host.timezone || 'America/Chicago',
+    meetLink,
+    notes: booking.notes || undefined,
+    bookingId: booking.id,
+  })
+  reportEmailResult('booking confirmation', emailResult)
+
+  await trackBookingEvent({
+    userId: host.id,
+    eventType: 'booking_created',
+    bookingId: booking.id,
+    eventData: {
+      eventTypeId: eventTypeId || null,
+      duration: booking.duration_minutes,
+      attendeeTimezone: booking.attendee_timezone || null,
+    },
+    userAgent,
+  })
+
+  generateAndStoreFollowUp({
+    bookingId: booking.id,
+    hostName: host.name || 'Host',
+    attendeeName: booking.attendee_name,
+    meetingTitle: eventTypeName || 'Meeting',
+  }).catch((err) => console.error('Follow-up generation error:', err))
+
+  sendWebhook(host.id, 'booking.created', buildBookingCreatedPayload({
+    id: booking.id,
+    attendee_name: booking.attendee_name,
+    attendee_email: booking.attendee_email,
+    start_time: booking.start_time,
+    end_time: booking.end_time,
+    duration_minutes: booking.duration_minutes,
+    event_type_name: eventTypeName || undefined,
+    location: meetLink,
+    notes: booking.notes || undefined,
+  })).catch((err) => console.error('Webhook error:', err))
+
+  return { meetLink, calendarEventId, externalStatus, warnings }
+}

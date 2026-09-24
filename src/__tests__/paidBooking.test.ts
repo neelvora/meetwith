@@ -1,0 +1,212 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { FakeSupabase } from './helpers/fakeSupabase'
+
+const { db, createCheckoutSession, finalizeBooking } = vi.hoisted(() => ({
+  db: { current: null as unknown as import('./helpers/fakeSupabase').FakeSupabase },
+  createCheckoutSession: vi.fn(),
+  finalizeBooking: vi.fn(),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({
+  get supabaseAdmin() {
+    return db.current.asClient()
+  },
+}))
+vi.mock('@/lib/auth', () => ({ authOptions: {} }))
+vi.mock('next-auth', () => ({ getServerSession: vi.fn().mockResolvedValue(null) }))
+vi.mock('@/lib/turnstile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/turnstile')>()),
+  verifyTurnstile: vi.fn().mockResolvedValue({ ok: true, errorCodes: [] }),
+}))
+vi.mock('@/lib/calendar/googleClient', () => ({
+  getFreeBusy: vi.fn().mockResolvedValue({ calendars: { primary: { busy: [] } } }),
+  createCalendarEvent: vi.fn(),
+}))
+vi.mock('@/lib/availability/defaults', () => ({
+  ensureAvailabilityRules: vi.fn().mockImplementation(async () =>
+    [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+      id: `rule-${weekday}`,
+      user_id: 'host',
+      name: 'Default',
+      weekday,
+      start_time: '00:00',
+      end_time: '23:59',
+      is_active: true,
+      created_at: '',
+    }))
+  ),
+}))
+vi.mock('@/lib/payments/stripe', () => ({
+  stripe: {},
+  createCheckoutSession,
+  expireCheckoutSession: vi.fn(),
+}))
+vi.mock('@/lib/booking/confirm', () => ({ finalizeBooking }))
+
+import { NextRequest } from 'next/server'
+import { POST } from '@/app/api/bookings/route'
+import { startPaidBooking } from '@/lib/payments/checkout'
+
+const HOST = { id: 'host', email: 'neelbvora@gmail.com', name: 'Neel', timezone: 'America/Chicago', username: 'svc', stripe_account_id: null }
+const FREE = { id: '11111111-1111-4111-8111-111111111111', user_id: 'host', name: 'Intro call', is_paid: false, price_cents: null }
+const PAID = { id: '22222222-2222-4222-8222-222222222222', user_id: 'host', name: 'Site build', is_paid: true, price_cents: 25000, currency: 'usd', deliverable: 'A site' }
+
+function slot(daysAhead = 7, hour = 10) {
+  const start = new Date()
+  start.setDate(start.getDate() + daysAhead)
+  start.setHours(hour, 0, 0, 0)
+  const end = new Date(start.getTime() + 30 * 60_000)
+  return { startTime: start.toISOString(), endTime: end.toISOString() }
+}
+
+let ipCounter = 0
+function post(body: Record<string, unknown>) {
+  ipCounter++
+  return POST(
+    new NextRequest('http://localhost:3000/api/bookings', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        host: 'localhost:3000',
+        'x-forwarded-for': `203.0.113.${ipCounter}`,
+      },
+      body: JSON.stringify({
+        username: 'svc',
+        attendeeName: 'Buyer Person',
+        attendeeEmail: 'buyer@example.com',
+        attendeeTimezone: 'America/Chicago',
+        'cf-turnstile-response': 'token',
+        ...body,
+      }),
+    })
+  )
+}
+
+describe('booking a free or paid event type', () => {
+  beforeEach(() => {
+    db.current = new FakeSupabase({ users: [HOST], event_types: [FREE, PAID] })
+    createCheckoutSession.mockReset()
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.stripe.test/cs_test_1', sessionId: 'cs_test_1' })
+    finalizeBooking.mockReset()
+    finalizeBooking.mockResolvedValue({ externalStatus: 'not_applicable', warnings: [] })
+  })
+
+  it('confirms a free event type on the spot with no Stripe call', async () => {
+    const res = await post({ eventTypeId: FREE.id, ...slot() })
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.checkoutUrl).toBeUndefined()
+    expect(createCheckoutSession).not.toHaveBeenCalled()
+    expect(finalizeBooking).toHaveBeenCalledTimes(1)
+
+    const booking = db.current.rows('bookings')[0]
+    expect(booking.status).toBe('confirmed')
+    expect(booking.hold_expires_at).toBeUndefined()
+    expect(db.current.rows('payments')).toHaveLength(0)
+  })
+
+  it('holds the time and sends a paid event type to Checkout without confirming', async () => {
+    const times = slot()
+    const res = await post({ eventTypeId: PAID.id, ...times })
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.checkoutUrl).toBe('https://checkout.stripe.test/cs_test_1')
+    expect(body.paymentPending).toBe(true)
+    expect(finalizeBooking).not.toHaveBeenCalled()
+
+    const booking = db.current.rows('bookings')[0]
+    expect(booking.status).toBe('pending')
+    expect(booking.payment_status).toBe('pending')
+    expect(new Date(booking.hold_expires_at as string).getTime()).toBeGreaterThan(Date.now() + 29 * 60_000)
+
+    const payment = db.current.rows('payments')[0]
+    expect(payment).toMatchObject({
+      booking_id: booking.id,
+      amount_cents: 25000,
+      status: 'pending',
+      stripe_checkout_session_id: 'cs_test_1',
+      payer_email: 'buyer@example.com',
+    })
+    expect(booking.payment_id).toBe(payment.id)
+
+    const call = createCheckoutSession.mock.calls[0][0]
+    expect(call.priceInCents).toBe(25000)
+    expect(call.bookingId).toBe(booking.id)
+    expect(call.paymentId).toBe(payment.id)
+    expect(call.hostStripeAccountId).toBeNull()
+    expect(call.successUrl).toBe(`http://localhost:3000/svc/paid/${booking.id}?session={CHECKOUT_SESSION_ID}`)
+    expect(call.cancelUrl).toContain(`/api/stripe/checkout/cancel?booking=${booking.id}`)
+  })
+
+  it('refuses a second booking on a held time', async () => {
+    const times = slot(7, 11)
+    const first = await post({ eventTypeId: PAID.id, ...times })
+    expect(first.status).toBe(200)
+
+    const second = await post({ eventTypeId: FREE.id, ...times })
+    expect(second.status).toBe(409)
+    expect(db.current.rows('bookings')).toHaveLength(1)
+  })
+
+  it('lets go of the hold when Checkout cannot be started', async () => {
+    createCheckoutSession.mockResolvedValue(null)
+
+    const res = await post({ eventTypeId: PAID.id, ...slot(7, 12) })
+
+    expect(res.status).toBe(502)
+    expect(db.current.rows('bookings')[0].status).toBe('cancelled')
+    expect(db.current.rows('payments')[0].status).toBe('expired')
+  })
+
+  it('refuses a paid booking for a host who cannot receive payments', async () => {
+    db.current = new FakeSupabase({
+      users: [{ ...HOST, email: 'someone-else@example.com', stripe_account_id: null }],
+      event_types: [PAID],
+    })
+
+    const res = await post({ eventTypeId: PAID.id, ...slot(7, 13) })
+
+    expect(res.status).toBe(503)
+    expect(db.current.rows('bookings')).toHaveLength(0)
+    expect(createCheckoutSession).not.toHaveBeenCalled()
+  })
+
+  it('pays a host with a connected account through Connect', async () => {
+    db.current = new FakeSupabase({
+      users: [{ ...HOST, email: 'someone-else@example.com', stripe_account_id: 'acct_123' }],
+      event_types: [PAID],
+    })
+
+    const res = await post({ eventTypeId: PAID.id, ...slot(7, 14) })
+
+    expect(res.status).toBe(200)
+    expect(createCheckoutSession.mock.calls[0][0].hostStripeAccountId).toBe('acct_123')
+  })
+})
+
+describe('startPaidBooking directly', () => {
+  it('reports a double booking as 409 and stores nothing', async () => {
+    const times = slot(8, 9)
+    db.current = new FakeSupabase({
+      users: [HOST],
+      bookings: [{ id: 'taken', user_id: 'host', status: 'confirmed', start_time: times.startTime, end_time: times.endTime }],
+    })
+
+    const result = await startPaidBooking(db.current.asClient(), {
+      host: HOST,
+      eventType: PAID,
+      startTime: times.startTime,
+      endTime: times.endTime,
+      durationMinutes: 30,
+      attendeeName: 'Buyer',
+      attendeeEmail: 'buyer@example.com',
+      baseUrl: 'http://localhost:3000',
+    })
+
+    expect(result).toEqual({ ok: false, status: 409, error: 'This time was just taken. Please pick another one.' })
+    expect(db.current.rows('bookings')).toHaveLength(1)
+    expect(db.current.rows('payments')).toHaveLength(0)
+  })
+})

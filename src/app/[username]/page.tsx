@@ -4,10 +4,12 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 
 interface BookingPageProps {
   params: Promise<{ username: string }>
+  searchParams: Promise<{ payment?: string }>
 }
 
-export default async function BookingPage({ params }: BookingPageProps) {
+export default async function BookingPage({ params, searchParams }: BookingPageProps) {
   const { username } = await params
+  const { payment } = await searchParams
   
   if (!supabaseAdmin) {
     // Fallback for when database is not configured
@@ -64,6 +66,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
       username={username}
       user={mappedUser}
       eventTypes={mappedEventTypes}
+      notice={payment === 'cancelled' ? 'Your time was released and nothing was charged. Pick a time again when you are ready.' : undefined}
     />
   )
 }

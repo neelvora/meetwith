@@ -52,3 +52,19 @@ export function centsToInput(cents: number | null | undefined): string {
   if (!isValidCents(cents)) return ''
   return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
 }
+
+/** "$250.00" or "$250.00 plus $25.00 a month", only for a paid service. */
+export function describeServicePrice(service: {
+  isPaid?: boolean | null
+  priceCents?: number | null
+  currency?: string | null
+  monthlyFeeCents?: number | null
+}): string | null {
+  if (!service.isPaid || !isValidCents(service.priceCents)) return null
+  const currency = service.currency || 'usd'
+  const price = formatCents(service.priceCents, currency)
+  if (isValidCents(service.monthlyFeeCents) && service.monthlyFeeCents > 0) {
+    return `${price} plus ${formatCents(service.monthlyFeeCents, currency)} a month`
+  }
+  return price
+}

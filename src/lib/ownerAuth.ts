@@ -5,3 +5,7 @@ export const OWNER_EMAIL = 'neelbvora@gmail.com'
 export function isOwner(session: Session | null): boolean {
   return session?.user?.email?.toLowerCase() === OWNER_EMAIL
 }
+
+export function isOwnerEmail(email: string | null | undefined): boolean {
+  return email?.toLowerCase() === OWNER_EMAIL
+}

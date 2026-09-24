@@ -1,9 +1,10 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { ArrowLeft, Loader2, CheckCircle, Calendar, Clock, Video, User, Mail } from 'lucide-react'
+import { ArrowLeft, Loader2, CheckCircle, Calendar, Clock, Video, User, Mail, CreditCard } from 'lucide-react'
 import { Button, Card, CardContent, Input } from '@/components/ui'
 import { TurnstileWidget, type TurnstileHandle } from '@/components/TurnstileWidget'
+import { describeServicePrice } from '@/lib/payments/price'
 
 interface BookingFormProps {
   username: string
@@ -11,6 +12,10 @@ interface BookingFormProps {
     id: string
     name: string
     duration: number
+    isPaid?: boolean
+    priceCents?: number | null
+    currency?: string
+    monthlyFeeCents?: number | null
   }
   selectedSlot: {
     date: string
@@ -66,6 +71,13 @@ export default function BookingForm({
         throw new Error(data.error || 'Failed to create booking')
       }
 
+      // A paid service is confirmed by Stripe, not here: the time is held and
+      // the visitor goes to Checkout
+      if (data.checkoutUrl) {
+        window.location.assign(data.checkoutUrl)
+        return
+      }
+
       onSuccess({ id: data.bookingId, meetLink: data.meetLink, attendeeName: name, attendeeEmail: email })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
@@ -86,6 +98,8 @@ export default function BookingForm({
       hour12: true,
     })
   }
+
+  const price = describeServicePrice(eventType)
 
   return (
     <div className="space-y-6">
@@ -120,6 +134,12 @@ export default function BookingForm({
               <Video className="w-4 h-4" />
               Google Meet (link will be provided)
             </div>
+            {price && (
+              <div className="flex items-center gap-2 text-white font-medium" data-testid="checkout-price">
+                <CreditCard className="w-4 h-4 text-violet-400" />
+                {price}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -185,7 +205,12 @@ export default function BookingForm({
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Booking...
+              {price ? 'Holding your time...' : 'Booking...'}
+            </>
+          ) : price ? (
+            <>
+              <CreditCard className="w-4 h-4 mr-2" />
+              Continue to payment
             </>
           ) : (
             <>
@@ -196,7 +221,9 @@ export default function BookingForm({
         </Button>
 
         <p className="text-xs text-gray-500 text-center">
-          By booking, you agree to receive a calendar invitation and meeting reminder emails.
+          {price
+            ? 'Your time is held while you pay. The booking is confirmed once the payment goes through.'
+            : 'By booking, you agree to receive a calendar invitation and meeting reminder emails.'}
         </p>
       </form>
     </div>

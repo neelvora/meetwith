@@ -3,15 +3,19 @@ import { getServerSession } from 'next-auth'
 import { randomBytes } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { authOptions } from '@/lib/auth'
-import { createCalendarEvent } from '@/lib/calendar/googleClient'
-import { sendBookingEmails } from '@/lib/email'
 import { validateSlot } from '@/lib/availability/validateSlot'
-import { trackBookingEvent } from '@/lib/analytics'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
-import { generateAndStoreFollowUp } from '@/lib/ai/followUp'
 import { validateBookingRequest } from '@/lib/booking/validateRequest'
 import { ensureAvailabilityRules } from '@/lib/availability/defaults'
-import { sendWebhook, buildBookingCreatedPayload } from '@/lib/webhooks'
+import { finalizeBooking } from '@/lib/booking/confirm'
+import {
+  DOUBLE_BOOKING_CODE,
+  fetchBookedPeriods,
+  releaseExpiredHolds,
+  TIME_TAKEN_MESSAGE,
+} from '@/lib/booking/holds'
+import { isPaidEventType, startPaidBooking } from '@/lib/payments/checkout'
+import { resolveBaseUrl } from '@/lib/baseUrl'
 import {
   TURNSTILE_TOKEN_FIELD,
   turnstileRejection,
@@ -19,7 +23,7 @@ import {
 } from '@/lib/turnstile'
 import type { CalendarAccount, AvailabilityRule } from '@/types'
 import { decryptToken } from '@/lib/crypto'
-import { reportEmailResult } from '@/lib/email/send'
+
 interface BookingResponse {
   success: boolean
   bookingId: string
@@ -27,6 +31,8 @@ interface BookingResponse {
   meetLink?: string
   calendarEventId?: string
   warnings?: string[]
+  checkoutUrl?: string
+  paymentPending?: boolean
 }
 
 export async function POST(request: NextRequest) {
@@ -92,7 +98,7 @@ export async function POST(request: NextRequest) {
       // 1. Find the user by username
       const { data: user, error: userError } = await supabaseAdmin
         .from('users')
-        .select('id, email, name, timezone')
+        .select('id, email, name, timezone, username, stripe_account_id')
         .eq('username', username)
         .single()
       
@@ -118,12 +124,6 @@ export async function POST(request: NextRequest) {
       // 2.5 Validate the slot is still available (prevent double-bookings)
       // Use ensureAvailabilityRules to create defaults if user has none
       const availabilityRules = await ensureAvailabilityRules(supabaseAdmin, user.id)
-      
-      console.log('Availability rules:', {
-        userId: user.id,
-        rulesCount: availabilityRules?.length || 0,
-        rules: availabilityRules?.map(r => ({ weekday: r.weekday, active: r.is_active }))
-      })
       
       const { data: calendarAccounts } = await supabaseAdmin
         .from('calendar_accounts')
@@ -152,6 +152,7 @@ export async function POST(request: NextRequest) {
         is_primary: ca.is_primary || false,
         include_in_availability: ca.include_in_availability ?? true,
         write_to_calendar: ca.write_to_calendar ?? false,
+        disconnected_at: ca.disconnected_at ?? null,
         created_at: ca.created_at,
       }))
 
@@ -166,148 +167,74 @@ export async function POST(request: NextRequest) {
         created_at: r.created_at || new Date().toISOString(),
       }))
 
-      const validation = await validateSlot({
+      // Times we already hold or have booked count as taken. A hold that ran
+      // out is let go first so it cannot block anyone.
+      await releaseExpiredHolds(supabaseAdmin, user.id)
+      const bookedPeriods = await fetchBookedPeriods(
+        supabaseAdmin,
+        user.id,
+        new Date(startTime),
+        new Date(endTime)
+      )
+
+      const slotCheck = await validateSlot({
         slotStart: new Date(startTime),
         slotEnd: new Date(endTime),
         calendarAccounts: validAccounts,
         availabilityRules: validRules,
         timezone: user.timezone || 'America/Chicago',
         minNoticeHours: settings?.min_notice || 0,
+        bookedPeriods,
       })
 
-      console.log('Slot validation result:', {
-        slotStart: startTime,
-        slotEnd: endTime,
-        timezone: user.timezone,
-        valid: validation.valid,
-        reason: validation.reason,
-        rulesCount: validRules.length,
-        activeRules: validRules.filter(r => r.is_active).map(r => r.weekday)
-      })
-
-      if (!validation.valid) {
+      if (!slotCheck.valid) {
         return NextResponse.json(
-          { error: validation.reason || 'This time slot is no longer available' },
+          { error: slotCheck.reason || 'This time slot is no longer available' },
           { status: 409 } // Conflict
         )
       }
-
-      // 3. Get the user's primary calendar account for creating events
-      const { data: calendarAccount, error: calError } = await supabaseAdmin
-        .from('calendar_accounts')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('write_to_calendar', true)
-        .single()
-
-      console.log('Calendar account lookup:', { 
-        userId: user.id, 
-        found: !!calendarAccount,
-        error: calError?.message,
-        calendarId: calendarAccount?.calendar_id 
-      })
 
       // Calculate duration
       const durationMinutes = Math.round(
         (new Date(endTime).getTime() - new Date(startTime).getTime()) / 60000
       )
 
-      // 4. Create Google Calendar event with Google Meet
-      // External failures should NOT block booking creation
-      let calendarEvent = null
-      let meetLink: string | undefined
-      let calendarEventId: string | undefined
-      let externalStatus: 'created' | 'failed' | 'not_applicable' = 'not_applicable'
-      let externalError: string | undefined
-      const warnings: string[] = []
+      // 3. A paid service: hold the time and send the visitor to Checkout.
+      // Nothing is confirmed, mailed or put on a calendar until Stripe says
+      // the payment went through.
+      if (isPaidEventType(eventType)) {
+        const paid = await startPaidBooking(supabaseAdmin, {
+          host: {
+            id: user.id,
+            email: user.email,
+            username: user.username || username,
+            stripe_account_id: user.stripe_account_id,
+          },
+          eventType,
+          startTime,
+          endTime,
+          durationMinutes,
+          attendeeName,
+          attendeeEmail,
+          attendeeTimezone,
+          notes,
+          baseUrl: resolveBaseUrl(request),
+        })
 
-      if (calendarAccount) {
-        console.log('Creating calendar event on:', calendarAccount.account_email, calendarAccount.calendar_id)
-        const account: CalendarAccount = {
-          id: calendarAccount.id,
-          user_id: calendarAccount.user_id,
-          provider: calendarAccount.provider,
-          provider_account_id: calendarAccount.provider_account_id,
-          account_email: calendarAccount.account_email,
-          access_token: decryptToken(calendarAccount.access_token),
-          refresh_token: decryptToken(calendarAccount.refresh_token) || undefined,
-          expires_at: calendarAccount.expires_at || undefined,
-          scope: calendarAccount.scope || undefined,
-          calendar_id: calendarAccount.calendar_id || 'primary',
-          calendar_name: calendarAccount.calendar_name || undefined,
-          is_primary: calendarAccount.is_primary || false,
-          include_in_availability: calendarAccount.include_in_availability ?? true,
-          write_to_calendar: calendarAccount.write_to_calendar ?? false,
-          created_at: calendarAccount.created_at,
+        if (!paid.ok) {
+          return NextResponse.json({ error: paid.error }, { status: paid.status })
         }
 
-        // Build event title
-        const eventTitle = eventType?.name
-          ? `${eventType.name} - ${attendeeName}`
-          : `Meeting with ${attendeeName}`
-
-        // Build event description
-        const eventDescription = `
-Booked via MeetWith
-
-Attendee: ${attendeeName}
-Email: ${attendeeEmail}
-${notes ? `\nNotes: ${notes}` : ''}
-${attendeeTimezone ? `\nAttendee Timezone: ${attendeeTimezone}` : ''}
-
----
-Manage this booking at https://www.meetwith.dev/dashboard
-        `.trim()
-
-        try {
-          calendarEvent = await createCalendarEvent(
-            account,
-            calendarAccount.calendar_id || 'primary',
-            {
-              summary: eventTitle,
-              description: eventDescription,
-              start: new Date(startTime),
-              end: new Date(endTime),
-              attendees: [attendeeEmail],
-              conferenceDataVersion: 1, // Auto-create Google Meet
-            }
-          )
-
-          console.log('Calendar event created:', calendarEvent ? 'success' : 'failed')
-
-          if (calendarEvent) {
-            calendarEventId = calendarEvent.id
-            externalStatus = 'created'
-            // Extract Google Meet link from conference data
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const conferenceData = (calendarEvent as any).conferenceData
-            if (conferenceData?.entryPoints) {
-              const videoEntry = conferenceData.entryPoints.find(
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (ep: any) => ep.entryPointType === 'video'
-              )
-              meetLink = videoEntry?.uri
-            }
-            console.log('Meet link:', meetLink)
-          } else {
-            // createCalendarEvent returned null/undefined
-            externalStatus = 'failed'
-            externalError = 'Calendar event creation returned empty result'
-            warnings.push('Calendar event could not be created, but booking was saved')
-          }
-        } catch (calendarError) {
-          // Log and continue - booking should still succeed
-          console.error('Calendar event creation failed:', calendarError)
-          externalStatus = 'failed'
-          externalError = calendarError instanceof Error ? calendarError.message : 'Unknown calendar error'
-          warnings.push('Calendar event could not be created, but booking was saved')
-        }
-      } else {
-        console.log('No write calendar configured - skipping calendar event creation')
-        externalStatus = 'not_applicable'
+        return NextResponse.json({
+          success: true,
+          bookingId: paid.bookingId,
+          message: 'Payment needed to confirm this booking',
+          checkoutUrl: paid.checkoutUrl,
+          paymentPending: true,
+        } satisfies BookingResponse)
       }
 
-      // 5. Store the booking in database
+      // 4. A free booking is confirmed on the spot
       const cancellationToken = randomBytes(32).toString('hex')
       const rescheduleToken = randomBytes(32).toString('hex')
       const { data: booking, error: bookingError } = await supabaseAdmin
@@ -315,105 +242,56 @@ Manage this booking at https://www.meetwith.dev/dashboard
         .insert({
           user_id: user.id,
           event_type_id: eventTypeId || null,
-          external_event_id: calendarEventId || null,
           attendee_name: attendeeName,
           attendee_email: attendeeEmail,
           attendee_timezone: attendeeTimezone || null,
           start_time: startTime,
           end_time: endTime,
           duration_minutes: durationMinutes,
-          location: meetLink || null,
           notes: notes || null,
           status: 'confirmed',
           cancellation_token: cancellationToken,
           reschedule_token: rescheduleToken,
-          external_status: externalStatus,
-          external_error: externalError || null,
+          external_status: 'pending',
           external_retry_count: 0,
         })
         .select()
         .single()
       
-      if (bookingError) {
+      if (bookingError || !booking) {
+        if (bookingError?.code === DOUBLE_BOOKING_CODE) {
+          return NextResponse.json({ error: TIME_TAKEN_MESSAGE }, { status: 409 })
+        }
         console.error('Error creating booking:', bookingError)
-        // If we created a calendar event but failed to save booking, we should clean up
-        // For now, just log the error and continue
+        return NextResponse.json({ error: 'Failed to create booking' }, { status: 500 })
       }
 
-      response = {
-        success: true,
-        bookingId: booking?.id || `booking_${Date.now()}`,
-        message: warnings.length > 0 
-          ? 'Booking created with warnings' 
-          : 'Booking created successfully',
-        meetLink,
-        calendarEventId,
-        warnings: warnings.length > 0 ? warnings : undefined,
-      }
-
-      // 6. Send confirmation emails
-      const emailResult = await sendBookingEmails({
-        hostName: user.name || 'Host',
-        hostEmail: user.email,
-        attendeeName,
-        attendeeEmail,
-        eventName: eventType?.name || 'Meeting',
-        startTime: new Date(startTime),
-        endTime: new Date(endTime),
-        duration: durationMinutes,
-        timezone: user.timezone || 'America/Chicago',
-        meetLink,
-        notes: notes || undefined,
-        bookingId: booking?.id || response.bookingId,
-      })
-      reportEmailResult('booking confirmation', emailResult)
-
-      console.log('Booking created:', {
-        bookingId: booking?.id,
-        calendarEventId,
-        meetLink,
-        attendeeEmail,
-        hostEmail: user.email,
-        emailsSent: emailResult,
-      })
-
-      // 7. Track analytics event
-      await trackBookingEvent({
-        userId: user.id,
-        eventType: 'booking_created',
-        bookingId: booking?.id,
-        eventData: {
-          eventTypeId: eventTypeId || null,
-          duration: durationMinutes,
-          attendeeTimezone,
-        },
+      // 5. Calendar event, emails, analytics, follow-up draft, webhooks
+      const confirmed = await finalizeBooking(supabaseAdmin, {
+        host: user,
+        booking,
+        eventTypeId: eventTypeId || null,
+        eventTypeName: eventType?.name || null,
         userAgent: request.headers.get('user-agent') || undefined,
       })
 
-      // 8. Generate AI follow-up draft (async, non-blocking)
-      if (booking?.id) {
-        generateAndStoreFollowUp({
-          bookingId: booking.id,
-          hostName: user.name || 'Host',
-          attendeeName,
-          meetingTitle: eventType?.name || 'Meeting',
-        }).catch(err => console.error('Follow-up generation error:', err))
+      response = {
+        success: true,
+        bookingId: booking.id,
+        message: confirmed.warnings.length > 0 
+          ? 'Booking created with warnings' 
+          : 'Booking created successfully',
+        meetLink: confirmed.meetLink,
+        calendarEventId: confirmed.calendarEventId,
+        warnings: confirmed.warnings.length > 0 ? confirmed.warnings : undefined,
       }
 
-      // 9. Send webhook notifications (async, non-blocking)
-      if (booking?.id) {
-        sendWebhook(user.id, 'booking.created', buildBookingCreatedPayload({
-          id: booking.id,
-          attendee_name: attendeeName,
-          attendee_email: attendeeEmail,
-          start_time: startTime,
-          end_time: endTime,
-          duration_minutes: durationMinutes,
-          event_type_name: eventType?.name,
-          location: meetLink,
-          notes: notes || undefined,
-        })).catch(err => console.error('Webhook error:', err))
-      }
+      console.log('Booking created:', {
+        bookingId: booking.id,
+        calendarEventId: confirmed.calendarEventId,
+        attendeeEmail,
+        hostEmail: user.email,
+      })
     }
 
     return NextResponse.json(response)
