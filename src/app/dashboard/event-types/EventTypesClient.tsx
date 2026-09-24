@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Link as LinkIcon, Plus, Clock, Video, ExternalLink, X, Check, Loader2, Trash2, GripVertical, ChevronUp, ChevronDown, Sparkles, Phone, MapPin } from 'lucide-react'
+import { Link as LinkIcon, Plus, Clock, Video, ExternalLink, X, Check, Loader2, Trash2, GripVertical, ChevronUp, ChevronDown, Sparkles, Phone, MapPin, DollarSign } from 'lucide-react'
 import { Button, Card, CardContent, Input } from '@/components/ui'
+import { centsToInput, formatCents } from '@/lib/payments/price'
 
 interface EventType {
   id: string
@@ -17,6 +18,12 @@ interface EventType {
   location_value?: string
   buffer_before?: number
   buffer_after?: number
+  is_paid?: boolean
+  price_cents?: number | null
+  currency?: string
+  monthly_fee_cents?: number | null
+  deliverable?: string | null
+  delivery_time?: string | null
 }
 
 const COLOR_OPTIONS = [
@@ -71,6 +78,11 @@ export default function EventTypesClient({ username }: Props) {
     location_value: '',
     buffer_before: 0,
     buffer_after: 0,
+    is_paid: false,
+    price: '',
+    monthly_fee: '',
+    deliverable: '',
+    delivery_time: '',
   })
 
   useEffect(() => {
@@ -102,6 +114,11 @@ export default function EventTypesClient({ username }: Props) {
       location_value: '',
       buffer_before: 0,
       buffer_after: 0,
+      is_paid: false,
+      price: '',
+      monthly_fee: '',
+      deliverable: '',
+      delivery_time: '',
     })
     setShowModal(true)
   }
@@ -119,6 +136,11 @@ export default function EventTypesClient({ username }: Props) {
       location_value: event.location_value || '',
       buffer_before: event.buffer_before || 0,
       buffer_after: event.buffer_after || 0,
+      is_paid: event.is_paid === true,
+      price: centsToInput(event.price_cents),
+      monthly_fee: centsToInput(event.monthly_fee_cents),
+      deliverable: event.deliverable || '',
+      delivery_time: event.delivery_time || '',
     })
     setShowModal(true)
   }
@@ -424,6 +446,15 @@ export default function EventTypesClient({ username }: Props) {
                       <Video className="w-3 h-3" />
                       Google Meet
                     </span>
+                    {eventType.is_paid && typeof eventType.price_cents === 'number' && (
+                      <span className="flex items-center gap-1 text-emerald-500 dark:text-emerald-400">
+                        <DollarSign className="w-3 h-3" />
+                        {formatCents(eventType.price_cents, eventType.currency)}
+                        {typeof eventType.monthly_fee_cents === 'number' && eventType.monthly_fee_cents > 0 && (
+                          <> plus {formatCents(eventType.monthly_fee_cents, eventType.currency)} a month</>
+                        )}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -674,6 +705,67 @@ export default function EventTypesClient({ username }: Props) {
                   rows={3}
                   className="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-300 dark:border-white/10 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
                 />
+              </div>
+
+              {/* Price */}
+              <div className="space-y-4 p-4 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-gray-900 dark:text-white">Paid service</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-500">Charge a fixed price before the time is booked</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Paid service"
+                    aria-pressed={formData.is_paid}
+                    onClick={() => setFormData(prev => ({ ...prev, is_paid: !prev.is_paid }))}
+                    className={`w-12 h-7 rounded-full transition-all relative ${
+                      formData.is_paid ? 'bg-violet-500' : 'bg-gray-700'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${
+                        formData.is_paid ? 'left-6' : 'left-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {formData.is_paid && (
+                  <>
+                    <div className="grid grid-cols-2 gap-4">
+                      <Input
+                        label="Price (USD)"
+                        value={formData.price}
+                        onChange={(e) => setFormData(prev => ({ ...prev, price: e.target.value }))}
+                        placeholder="250 or 49.99"
+                        inputMode="decimal"
+                        required
+                      />
+                      <Input
+                        label="Monthly fee (USD, optional)"
+                        value={formData.monthly_fee}
+                        onChange={(e) => setFormData(prev => ({ ...prev, monthly_fee: e.target.value }))}
+                        placeholder="25"
+                        inputMode="decimal"
+                      />
+                    </div>
+                    <Input
+                      label="What the buyer gets"
+                      value={formData.deliverable}
+                      onChange={(e) => setFormData(prev => ({ ...prev, deliverable: e.target.value }))}
+                      placeholder="One short line, shown next to the price"
+                      maxLength={200}
+                    />
+                    <Input
+                      label="Delivery time"
+                      value={formData.delivery_time}
+                      onChange={(e) => setFormData(prev => ({ ...prev, delivery_time: e.target.value }))}
+                      placeholder="2 weeks"
+                      maxLength={80}
+                    />
+                  </>
+                )}
               </div>
 
               <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10">

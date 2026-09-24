@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
+import { readServiceFields } from '@/lib/booking/serviceFields'
 
 export async function GET() {
   const session = await getServerSession(authOptions)
@@ -66,6 +67,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'An event type with this URL already exists' }, { status: 400 })
   }
 
+  const service = readServiceFields(body)
+  if (service.error || !service.fields) {
+    return NextResponse.json({ error: service.error }, { status: 400 })
+  }
+
   const { data: eventType, error } = await supabaseAdmin
     .from('event_types')
     .insert({
@@ -80,6 +86,7 @@ export async function POST(request: NextRequest) {
       location_value: location_value || null,
       buffer_before: buffer_before || 0,
       buffer_after: buffer_after || 0,
+      ...service.fields,
     })
     .select()
     .single()

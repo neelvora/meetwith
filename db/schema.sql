@@ -84,9 +84,12 @@ CREATE TABLE IF NOT EXISTS event_types (
   recurrence_count INTEGER DEFAULT 4,
   recurrence_end_date TIMESTAMPTZ,
   is_paid BOOLEAN DEFAULT false,
-  price_cents INTEGER, -- price in cents, e.g. 5000 = $50.00
+  price_cents INTEGER CHECK (price_cents IS NULL OR price_cents >= 0), -- price in cents, e.g. 5000 = $50.00
   currency TEXT DEFAULT 'usd',
   stripe_price_id TEXT,
+  deliverable TEXT, -- one line on what the buyer gets
+  delivery_time TEXT, -- how long delivery takes, as the owner wrote it
+  monthly_fee_cents INTEGER CHECK (monthly_fee_cents IS NULL OR monthly_fee_cents >= 0), -- stated fee only, nothing charges it yet
   UNIQUE(user_id, slug)
 );
 

@@ -60,9 +60,13 @@ export interface EventType {
   is_active: boolean
   // Payment fields
   is_paid?: boolean
-  price_cents?: number
+  price_cents?: number | null
   currency?: string
   stripe_price_id?: string
+  // What a paid service delivers, and the stated monthly fee on top of the price
+  deliverable?: string | null
+  delivery_time?: string | null
+  monthly_fee_cents?: number | null
   created_at: string
 }
 

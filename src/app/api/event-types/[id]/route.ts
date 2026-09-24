@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
+import { readServiceFields } from '@/lib/booking/serviceFields'
 
 export async function GET(
   request: NextRequest,
@@ -88,6 +89,16 @@ export async function PUT(
   if (location_value !== undefined) updates.location_value = location_value
   if (buffer_before !== undefined) updates.buffer_before = buffer_before
   if (buffer_after !== undefined) updates.buffer_after = buffer_after
+
+  // The service fields travel together: a save that mentions any of them
+  // is re-read as a whole so a paid type can never be left without a price
+  if (body.is_paid !== undefined) {
+    const service = readServiceFields(body)
+    if (service.error || !service.fields) {
+      return NextResponse.json({ error: service.error }, { status: 400 })
+    }
+    Object.assign(updates, service.fields)
+  }
 
   const { data: eventType, error } = await supabaseAdmin
     .from('event_types')
