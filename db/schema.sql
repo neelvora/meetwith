@@ -12,7 +12,14 @@ CREATE TABLE IF NOT EXISTS users (
   welcome_message TEXT DEFAULT 'Welcome! Please select a time that works for you.',
   brand_color TEXT DEFAULT 'violet',
   created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  notification_preferences JSONB DEFAULT '{"marketing": false, "reminders": true, "cancellations": true, "email_confirmations": true}'::jsonb,
+  password_hash TEXT, -- Bcrypt hash, only set for email/password users
+  auth_provider TEXT DEFAULT 'google', -- 'google' or 'email'
+  email_verified BOOLEAN DEFAULT false,
+  stripe_account_id TEXT, -- Stripe Connect account, for users who accept paid bookings
+  stripe_account_status TEXT, -- 'pending', 'active', 'restricted'
+  stripe_onboarding_completed BOOLEAN DEFAULT false
 );
 
 -- Calendar accounts (Google, Apple, etc.)
@@ -31,11 +38,11 @@ CREATE TABLE IF NOT EXISTS calendar_accounts (
   is_primary BOOLEAN DEFAULT false,
   include_in_availability BOOLEAN DEFAULT true, -- Check this calendar for conflicts
   write_to_calendar BOOLEAN DEFAULT false, -- Create new events on this calendar
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
   disconnected_at TIMESTAMPTZ, -- Set on the first failed refresh, cleared on reconnect
   last_error TEXT, -- What Google said when the refresh failed
   last_refresh_at TIMESTAMPTZ, -- Last time the tokens were known to work
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE(user_id, provider, provider_account_id, calendar_id)
 );
 
@@ -44,7 +51,7 @@ CREATE TABLE IF NOT EXISTS availability_rules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   name TEXT DEFAULT 'Default',
-  weekday INT NOT NULL CHECK (weekday >= 0 AND weekday <= 6), -- 0=Sunday, 6=Saturday
+  weekday INTEGER NOT NULL CHECK (weekday >= 0 AND weekday <= 6), -- 0=Sunday, 6=Saturday
   start_time TEXT NOT NULL, -- HH:MM format
   end_time TEXT NOT NULL,   -- HH:MM format
   is_active BOOLEAN DEFAULT true,
@@ -58,17 +65,28 @@ CREATE TABLE IF NOT EXISTS event_types (
   name TEXT NOT NULL,
   slug TEXT NOT NULL,
   description TEXT,
-  duration_minutes INT NOT NULL DEFAULT 30,
+  duration_minutes INTEGER NOT NULL DEFAULT 30,
   color TEXT DEFAULT 'violet',
   location_type TEXT DEFAULT 'google_meet', -- 'google_meet', 'zoom', 'phone', 'in_person'
   location_value TEXT, -- Zoom link, phone number, address
-  buffer_before INT DEFAULT 0,
-  buffer_after INT DEFAULT 0,
-  min_notice_hours INT DEFAULT 4,
-  max_future_days INT DEFAULT 60,
+  buffer_before INTEGER DEFAULT 0,
+  buffer_after INTEGER DEFAULT 0,
+  min_notice_hours INTEGER DEFAULT 4,
+  max_future_days INTEGER DEFAULT 60,
   is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW(),
+  sort_index INTEGER DEFAULT 0,
+  is_recurring BOOLEAN DEFAULT false,
+  recurrence_type TEXT, -- 'daily', 'weekly', 'biweekly', 'monthly'
+  recurrence_days INTEGER[], -- days of week for weekly recurrence, 0=Sunday
+  recurrence_end_type TEXT DEFAULT 'count', -- 'count', 'date', 'never'
+  recurrence_count INTEGER DEFAULT 4,
+  recurrence_end_date TIMESTAMPTZ,
+  is_paid BOOLEAN DEFAULT false,
+  price_cents INTEGER, -- price in cents, e.g. 5000 = $50.00
+  currency TEXT DEFAULT 'usd',
+  stripe_price_id TEXT,
   UNIQUE(user_id, slug)
 );
 
@@ -83,28 +101,214 @@ CREATE TABLE IF NOT EXISTS bookings (
   attendee_timezone TEXT,
   start_time TIMESTAMPTZ NOT NULL,
   end_time TIMESTAMPTZ NOT NULL,
-  duration_minutes INT NOT NULL,
+  duration_minutes INTEGER NOT NULL,
   status TEXT DEFAULT 'confirmed', -- 'pending', 'confirmed', 'cancelled', 'completed'
   location TEXT,
   notes TEXT,
   cancelled_at TIMESTAMPTZ,
   cancellation_reason TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  cancellation_token TEXT UNIQUE, -- Guest self-cancel link
+  follow_up_draft TEXT,
+  external_status TEXT DEFAULT 'pending', -- 'pending', 'created', 'failed', 'not_applicable'
+  external_error TEXT,
+  external_retry_count INTEGER DEFAULT 0,
+  reminder_sent BOOLEAN DEFAULT false,
+  reschedule_token TEXT UNIQUE, -- Guest self-reschedule link
+  rescheduled_from_id UUID REFERENCES bookings(id),
+  reschedule_count INTEGER DEFAULT 0,
+  series_id UUID, -- FK to booking_series added below, once that table exists
+  series_index INTEGER, -- 1-based position within the series
+  payment_id UUID, -- FK to payments added below, once that table exists
+  payment_status TEXT -- Mirrors payments.status for quick lookup
+);
+
+-- Booking analytics events
+CREATE TABLE IF NOT EXISTS booking_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  booking_id UUID REFERENCES bookings(id) ON DELETE SET NULL,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_type VARCHAR(50) NOT NULL, -- 'page_view', 'slot_selected', 'booking_created', 'booking_cancelled'
+  event_data JSONB DEFAULT '{}'::jsonb,
+  referrer TEXT,
+  user_agent TEXT,
+  ip_address VARCHAR(45), -- supports IPv6
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Per-user scheduling settings (buffer time, notice, daily limits)
+CREATE TABLE IF NOT EXISTS user_settings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  buffer_time INTEGER DEFAULT 0, -- Minutes between meetings
+  min_notice INTEGER DEFAULT 4, -- Minimum hours notice required
+  daily_limit INTEGER DEFAULT 0, -- Max meetings per day, 0 = unlimited
+  max_future_days INTEGER DEFAULT 60,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Webhooks configured by users
+CREATE TABLE IF NOT EXISTS webhooks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  events TEXT[] NOT NULL DEFAULT ARRAY['booking.created', 'booking.cancelled'],
+  secret TEXT, -- Optional secret for signing webhook payloads
+  is_active BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Webhook delivery log
+CREATE TABLE IF NOT EXISTS webhook_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  webhook_id UUID REFERENCES webhooks(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  payload JSONB NOT NULL,
+  response_status INTEGER,
+  response_body TEXT,
+  delivered_at TIMESTAMPTZ DEFAULT NOW(),
+  success BOOLEAN DEFAULT false
+);
+
+-- Booking series (groups of related recurring bookings)
+CREATE TABLE IF NOT EXISTS booking_series (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_type_id UUID REFERENCES event_types(id) ON DELETE SET NULL,
+  recurrence_type TEXT NOT NULL, -- 'daily', 'weekly', 'biweekly', 'monthly'
+  recurrence_days INTEGER[], -- days of week for weekly recurrence
+  attendee_name TEXT NOT NULL,
+  attendee_email TEXT NOT NULL,
+  attendee_timezone TEXT DEFAULT 'America/Chicago',
+  notes TEXT,
+  total_occurrences INTEGER NOT NULL,
+  active_occurrences INTEGER NOT NULL DEFAULT 0,
+  status TEXT DEFAULT 'active', -- 'active', 'cancelled', 'completed'
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Payment transactions for paid event types
+CREATE TABLE IF NOT EXISTS payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  booking_id UUID REFERENCES bookings(id) ON DELETE SET NULL,
+  event_type_id UUID REFERENCES event_types(id) ON DELETE SET NULL,
+  stripe_payment_intent_id TEXT UNIQUE,
+  stripe_checkout_session_id TEXT UNIQUE,
+  stripe_customer_id TEXT,
+  amount_cents INTEGER NOT NULL,
+  currency TEXT DEFAULT 'usd',
+  status TEXT DEFAULT 'pending', -- 'pending', 'succeeded', 'failed', 'refunded'
+  payer_email TEXT,
+  payer_name TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  completed_at TIMESTAMPTZ,
+  refunded_at TIMESTAMPTZ,
+  metadata JSONB DEFAULT '{}'::jsonb
+);
+
+-- Beta signups. Double opt-in: a row only counts once the address owner
+-- clicks the emailed confirmation link, so an attacker cannot add an
+-- address they do not control.
+CREATE TABLE IF NOT EXISTS beta_signups (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL,
+  normalized_email TEXT NOT NULL,
+  name TEXT,
+  token_hash TEXT NOT NULL UNIQUE,
+  confirmed_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Owner notes (migration 017). Private notes-to-self written from inside the
+-- app; no foreign key into users, so it sits outside the multi-tenant model.
+CREATE TABLE IF NOT EXISTS owner_notes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_email TEXT NOT NULL,
+  route TEXT,
+  note TEXT NOT NULL,
+  context JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Migration history
+CREATE TABLE IF NOT EXISTS migrations (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  executed_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- bookings.series_id and bookings.payment_id point at tables defined above
+-- but created after bookings, so their foreign keys are added here instead
+-- of inline.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'bookings_series_id_fkey'
+  ) THEN
+    ALTER TABLE bookings
+      ADD CONSTRAINT bookings_series_id_fkey
+      FOREIGN KEY (series_id) REFERENCES booking_series(id) ON DELETE SET NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'bookings_payment_id_fkey'
+  ) THEN
+    ALTER TABLE bookings
+      ADD CONSTRAINT bookings_payment_id_fkey
+      FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE SET NULL;
+  END IF;
+END $$;
 
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_calendar_accounts_user ON calendar_accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_availability_rules_user ON availability_rules(user_id);
 CREATE INDEX IF NOT EXISTS idx_event_types_user ON event_types(user_id);
 CREATE INDEX IF NOT EXISTS idx_event_types_slug ON event_types(user_id, slug);
+CREATE INDEX IF NOT EXISTS idx_event_types_sort_index ON event_types(user_id, sort_index);
 CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings(user_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_start_time ON bookings(start_time);
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
+CREATE INDEX IF NOT EXISTS idx_bookings_cancellation_token ON bookings(cancellation_token);
+CREATE INDEX IF NOT EXISTS idx_bookings_external_status ON bookings(external_status) WHERE external_status = 'failed' OR external_status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_bookings_reminder_query ON bookings(status, reminder_sent, start_time) WHERE status = 'confirmed' AND reminder_sent = false;
+CREATE INDEX IF NOT EXISTS idx_bookings_reschedule_token ON bookings(reschedule_token);
+CREATE INDEX IF NOT EXISTS idx_bookings_series_id ON bookings(series_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_payment_id ON bookings(payment_id);
+CREATE INDEX IF NOT EXISTS idx_booking_events_user_id ON booking_events(user_id);
+CREATE INDEX IF NOT EXISTS idx_booking_events_event_type ON booking_events(event_type);
+CREATE INDEX IF NOT EXISTS idx_booking_events_created_at ON booking_events(created_at);
+CREATE INDEX IF NOT EXISTS idx_booking_events_booking_id ON booking_events(booking_id);
+CREATE INDEX IF NOT EXISTS idx_user_settings_user ON user_settings(user_id);
+CREATE INDEX IF NOT EXISTS idx_users_email_auth ON users(email, auth_provider);
+CREATE INDEX IF NOT EXISTS idx_webhooks_user ON webhooks(user_id);
+CREATE INDEX IF NOT EXISTS idx_webhooks_active ON webhooks(user_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_webhook_logs_webhook ON webhook_logs(webhook_id);
+CREATE INDEX IF NOT EXISTS idx_webhook_logs_time ON webhook_logs(delivered_at);
+CREATE INDEX IF NOT EXISTS idx_booking_series_user_id ON booking_series(user_id);
+CREATE INDEX IF NOT EXISTS idx_booking_series_status ON booking_series(status);
+CREATE INDEX IF NOT EXISTS idx_payments_user_id ON payments(user_id);
+CREATE INDEX IF NOT EXISTS idx_payments_booking_id ON payments(booking_id);
+CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
+CREATE INDEX IF NOT EXISTS idx_payments_stripe_payment_intent ON payments(stripe_payment_intent_id);
+CREATE INDEX IF NOT EXISTS idx_payments_stripe_checkout ON payments(stripe_checkout_session_id);
+CREATE INDEX IF NOT EXISTS beta_signups_token_hash_idx ON beta_signups(token_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS beta_signups_normalized_email_idx ON beta_signups(normalized_email);
+CREATE INDEX IF NOT EXISTS beta_signups_pending_idx ON beta_signups(created_at) WHERE confirmed_at IS NULL;
+CREATE INDEX IF NOT EXISTS owner_notes_created_at_idx ON owner_notes(created_at);
 
 -- Updated at trigger function
 CREATE OR REPLACE FUNCTION update_updated_at()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+SECURITY INVOKER
+SET search_path = public
+AS $$
 BEGIN
   NEW.updated_at = NOW();
   RETURN NEW;
@@ -132,43 +336,123 @@ CREATE TRIGGER update_bookings_updated_at
   BEFORE UPDATE ON bookings
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
+DROP TRIGGER IF EXISTS update_webhooks_updated_at ON webhooks;
+CREATE TRIGGER update_webhooks_updated_at
+  BEFORE UPDATE ON webhooks
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+-- Daily stats view for the analytics dashboard
+CREATE OR REPLACE VIEW booking_daily_stats
+WITH (security_invoker = true)
+AS
+SELECT
+  user_id,
+  DATE(created_at AT TIME ZONE 'UTC') as date,
+  event_type,
+  COUNT(*) as event_count
+FROM booking_events
+WHERE created_at >= NOW() - INTERVAL '30 days'
+GROUP BY user_id, DATE(created_at AT TIME ZONE 'UTC'), event_type
+ORDER BY date DESC;
+
 -- Row Level Security (RLS)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE calendar_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE availability_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE event_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE booking_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhooks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhook_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE booking_series ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE beta_signups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE owner_notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE migrations ENABLE ROW LEVEL SECURITY;
 
 -- Policies. All access comes from the Next.js backend using the service role,
 -- so nothing is reachable with the anon key. These match what migration
 -- 015_security_hardening.sql applies; a fresh database built from this file
 -- must not be more permissive than an existing one that has been migrated.
+DROP POLICY IF EXISTS "Service role manages users" ON users;
 CREATE POLICY "Service role manages users" ON users
   FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages calendar_accounts" ON calendar_accounts;
 CREATE POLICY "Service role manages calendar_accounts" ON calendar_accounts
   FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages availability_rules" ON availability_rules;
 CREATE POLICY "Service role manages availability_rules" ON availability_rules
   FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages event_types" ON event_types;
 CREATE POLICY "Service role manages event_types" ON event_types
   FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages bookings" ON bookings;
 CREATE POLICY "Service role manages bookings" ON bookings
   FOR ALL USING (auth.role() = 'service_role');
 
--- Owner notes (migration 017). Private notes-to-self written from inside the
--- app; no foreign key into users, so it sits outside the multi-tenant model.
-CREATE TABLE IF NOT EXISTS owner_notes (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_email TEXT NOT NULL,
-  route TEXT,
-  note TEXT NOT NULL,
-  context JSONB,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+DROP POLICY IF EXISTS "Service role manages booking_events" ON booking_events;
+CREATE POLICY "Service role manages booking_events" ON booking_events
+  FOR ALL USING (auth.role() = 'service_role');
 
-CREATE INDEX IF NOT EXISTS owner_notes_created_at_idx
-  ON owner_notes (created_at);
+DROP POLICY IF EXISTS "Allow public insert booking events" ON booking_events;
+CREATE POLICY "Allow public insert booking events" ON booking_events
+  FOR INSERT WITH CHECK (true);
 
-ALTER TABLE owner_notes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Service role manages user_settings" ON user_settings;
+CREATE POLICY "Service role manages user_settings" ON user_settings
+  FOR ALL USING (auth.role() = 'service_role');
 
+DROP POLICY IF EXISTS "Service role manages webhooks" ON webhooks;
+CREATE POLICY "Service role manages webhooks" ON webhooks
+  FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages webhook_logs" ON webhook_logs;
+CREATE POLICY "Service role manages webhook_logs" ON webhook_logs
+  FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Users can view their own booking series" ON booking_series;
+CREATE POLICY "Users can view their own booking series" ON booking_series
+  FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can create their own booking series" ON booking_series;
+CREATE POLICY "Users can create their own booking series" ON booking_series
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update their own booking series" ON booking_series;
+CREATE POLICY "Users can update their own booking series" ON booking_series
+  FOR UPDATE USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete their own booking series" ON booking_series;
+CREATE POLICY "Users can delete their own booking series" ON booking_series
+  FOR DELETE USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can view their own payments" ON payments;
+CREATE POLICY "Users can view their own payments" ON payments
+  FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can create their own payments" ON payments;
+CREATE POLICY "Users can create their own payments" ON payments
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update their own payments" ON payments;
+CREATE POLICY "Users can update their own payments" ON payments
+  FOR UPDATE USING (auth.uid() = user_id);
+
+-- Written only by the server using the service role. No anon access at all:
+-- the pending list is a list of email addresses and must not be readable.
+DROP POLICY IF EXISTS "Service role manages beta_signups" ON beta_signups;
+CREATE POLICY "Service role manages beta_signups" ON beta_signups
+  FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages owner_notes" ON owner_notes;
 CREATE POLICY "Service role manages owner_notes" ON owner_notes
+  FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages migrations" ON migrations;
+CREATE POLICY "Service role manages migrations" ON migrations
   FOR ALL USING (auth.role() = 'service_role');
