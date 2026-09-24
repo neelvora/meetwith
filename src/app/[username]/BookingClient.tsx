@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { Calendar, Clock, Video, Globe, Phone, MapPin } from 'lucide-react'
+import { Calendar, Clock, Video, Globe, Phone, MapPin, Package, Timer } from 'lucide-react'
 import { Card, CardContent, Button } from '@/components/ui'
+import { formatCents } from '@/lib/payments/price'
 import TimeSlotPicker from './TimeSlotPicker'
 import BookingForm from './BookingForm'
 import BookingConfirmation from './BookingConfirmation'
 
-interface EventType {
+export interface EventType {
   id: string
   slug: string
   name: string
@@ -15,6 +16,22 @@ interface EventType {
   duration: number
   color: string
   locationType?: string
+  isPaid?: boolean
+  priceCents?: number | null
+  currency?: string
+  deliverable?: string
+  deliveryTime?: string
+  monthlyFeeCents?: number | null
+}
+
+/** "$250.00" or "$250.00 plus $25.00 a month", only for a paid service. */
+export function describePrice(eventType: EventType): string | null {
+  if (!eventType.isPaid || typeof eventType.priceCents !== 'number') return null
+  const price = formatCents(eventType.priceCents, eventType.currency)
+  if (typeof eventType.monthlyFeeCents === 'number' && eventType.monthlyFeeCents > 0) {
+    return `${price} plus ${formatCents(eventType.monthlyFeeCents, eventType.currency)} a month`
+  }
+  return price
 }
 
 // Color name to hex mapping (matches EventTypesClient.tsx)
@@ -153,6 +170,25 @@ export default function BookingClient({ username, user, eventTypes }: BookingCli
                         {eventType.name}
                       </h2>
                       <p className="text-gray-400 text-sm mt-1 mb-3">{eventType.description}</p>
+                      {describePrice(eventType) && (
+                        <div className="mb-3 space-y-1 text-sm">
+                          <p className="text-white font-semibold" data-testid="service-price">
+                            {describePrice(eventType)}
+                          </p>
+                          {eventType.deliverable && (
+                            <p className="flex items-start gap-2 text-gray-300">
+                              <Package className="w-4 h-4 mt-0.5 shrink-0" />
+                              <span>{eventType.deliverable}</span>
+                            </p>
+                          )}
+                          {eventType.deliveryTime && (
+                            <p className="flex items-center gap-2 text-gray-400">
+                              <Timer className="w-4 h-4 shrink-0" />
+                              <span>Delivered in {eventType.deliveryTime}</span>
+                            </p>
+                          )}
+                        </div>
+                      )}
                       <div className="flex items-center gap-4 text-sm text-gray-500">
                         <span className="flex items-center gap-1">
                           <Clock className="w-4 h-4" />
