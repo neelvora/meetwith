@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server'
-import { Resend } from 'resend'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
@@ -9,13 +8,7 @@ import {
   turnstileRejection,
   verifyTurnstile,
 } from '@/lib/turnstile'
-
-function getResend() {
-  if (!process.env.RESEND_API_KEY) {
-    throw new Error('RESEND_API_KEY is not configured')
-  }
-  return new Resend(process.env.RESEND_API_KEY)
-}
+import { deliverEmail, emailConfigured } from '@/lib/email/transport'
 
 export async function POST(request: Request) {
   // This route reads a session but does not require one, so it is postable
@@ -64,7 +57,9 @@ export async function POST(request: Request) {
       )
     }
 
-    const resend = getResend()
+    if (!emailConfigured()) {
+      throw new Error('RESEND_API_KEY is not configured')
+    }
     const userEmail = email || session?.user?.email || 'Anonymous'
     const userName = session?.user?.name || 'Unknown User'
 
@@ -76,7 +71,7 @@ export async function POST(request: Request) {
     const safeReplyTo = email ? escapeHtml(String(email)) : ''
 
     // Send feedback email to you
-    const { error: sendError } = await resend.emails.send({
+    const { error: sendError } = await deliverEmail({
       from: 'MeetWith Feedback <notifications@meetwith.dev>',
       to: 'neelbvora@gmail.com',
       subject: `📝 New Feedback from ${safeUserName}`,

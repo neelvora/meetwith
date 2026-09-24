@@ -1,17 +1,8 @@
-import { Resend } from 'resend'
+import { deliverEmail, emailConfigured } from './transport'
 
-const resendApiKey = process.env.RESEND_API_KEY
-
-// Create client only if API key is available
-function createResendClient(): Resend | null {
-  if (!resendApiKey) {
-    console.warn('RESEND_API_KEY not set - email features disabled')
-    return null
-  }
-  return new Resend(resendApiKey)
+if (!emailConfigured()) {
+  console.warn('RESEND_API_KEY not set - email features disabled')
 }
-
-export const resend = createResendClient()
 
 // From address - use your verified domain
 const FROM_EMAIL = 'MeetWith <bookings@meetwith.dev>'
@@ -49,13 +40,13 @@ function formatDateTime(date: Date, timezone: string = 'America/Chicago'): strin
  * Send confirmation email to the attendee
  */
 export async function sendAttendeeConfirmation(details: BookingDetails): Promise<boolean> {
-  if (!resend) {
+  if (!emailConfigured()) {
     console.log('Email skipped (Resend not configured):', details.attendeeEmail)
     return false
   }
 
   try {
-    const { error } = await resend.emails.send({
+    const { error } = await deliverEmail({
       from: FROM_EMAIL,
       to: details.attendeeEmail,
       subject: `Confirmed: ${details.eventName} with ${details.hostName}`,
@@ -170,13 +161,13 @@ export async function sendAttendeeConfirmation(details: BookingDetails): Promise
  * Send notification email to the host
  */
 export async function sendHostNotification(details: BookingDetails): Promise<boolean> {
-  if (!resend) {
+  if (!emailConfigured()) {
     console.log('Email skipped (Resend not configured):', details.hostEmail)
     return false
   }
 
   try {
-    const { error } = await resend.emails.send({
+    const { error } = await deliverEmail({
       from: FROM_EMAIL,
       to: details.hostEmail,
       subject: `New Booking: ${details.eventName} with ${details.attendeeName}`,
@@ -323,13 +314,13 @@ interface CancellationDetails {
 }
 
 export async function sendCancellationToAttendee(details: CancellationDetails): Promise<boolean> {
-  if (!resend) {
+  if (!emailConfigured()) {
     console.log('Email skipped (Resend not configured):', details.attendeeEmail)
     return false
   }
 
   try {
-    const { error } = await resend.emails.send({
+    const { error } = await deliverEmail({
       from: FROM_EMAIL,
       to: details.attendeeEmail,
       subject: `Cancelled: ${details.eventName} with ${details.hostName}`,
@@ -400,13 +391,13 @@ export async function sendCancellationToAttendee(details: CancellationDetails): 
 }
 
 export async function sendCancellationToHost(details: CancellationDetails): Promise<boolean> {
-  if (!resend) {
+  if (!emailConfigured()) {
     console.log('Email skipped (Resend not configured):', details.hostEmail)
     return false
   }
 
   try {
-    const { error } = await resend.emails.send({
+    const { error } = await deliverEmail({
       from: FROM_EMAIL,
       to: details.hostEmail,
       subject: `Cancelled: ${details.eventName} with ${details.attendeeName}`,
@@ -524,7 +515,7 @@ interface ReminderDetails {
  * Send reminder email to the attendee before their meeting
  */
 export async function sendReminderEmail(details: ReminderDetails): Promise<boolean> {
-  if (!resend) {
+  if (!emailConfigured()) {
     console.log('Email skipped (Resend not configured):', details.attendeeEmail)
     return false
   }
@@ -533,7 +524,7 @@ export async function sendReminderEmail(details: ReminderDetails): Promise<boole
   const reminderText = timeUntilMeeting <= 1 ? 'starting soon' : `in ${timeUntilMeeting} hours`
 
   try {
-    const { error } = await resend.emails.send({
+    const { error } = await deliverEmail({
       from: FROM_EMAIL,
       to: details.attendeeEmail,
       subject: `Reminder: ${details.eventName} with ${details.hostName} ${reminderText}`,
@@ -660,13 +651,13 @@ interface RescheduleDetails {
  * Send reschedule notification to attendee
  */
 export async function sendRescheduleToAttendee(details: RescheduleDetails): Promise<boolean> {
-  if (!resend) {
+  if (!emailConfigured()) {
     console.log('Email skipped (Resend not configured):', details.attendeeEmail)
     return false
   }
 
   try {
-    const { error } = await resend.emails.send({
+    const { error } = await deliverEmail({
       from: FROM_EMAIL,
       to: details.attendeeEmail,
       subject: `Rescheduled: ${details.eventName} with ${details.hostName}`,
@@ -783,13 +774,13 @@ export async function sendRescheduleToAttendee(details: RescheduleDetails): Prom
  * Send reschedule notification to host
  */
 export async function sendRescheduleToHost(details: RescheduleDetails): Promise<boolean> {
-  if (!resend) {
+  if (!emailConfigured()) {
     console.log('Email skipped (Resend not configured):', details.hostEmail)
     return false
   }
 
   try {
-    const { error } = await resend.emails.send({
+    const { error } = await deliverEmail({
       from: FROM_EMAIL,
       to: details.hostEmail,
       subject: `Meeting Rescheduled: ${details.eventName} with ${details.attendeeName}`,
