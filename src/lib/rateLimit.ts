@@ -133,4 +133,12 @@ export const RATE_LIMITS = {
   // Beta signup, flagged-as-suspicious notifications - keeps a flood of
   // labelled spam from filling the inbox while still showing a sample of it
   betaSignupFlagged: { limit: 5, windowSec: 60 * 60 }, // 5 per hour total
+
+  // Feedback, abuse ceiling - counts every request, including ones that go on
+  // to be rejected, so hammering the route is refused before it costs anything
+  feedbackBurst: { limit: 20, windowSec: 60 * 60 }, // 20 requests per hour per IP
+
+  // Feedback, accepted submissions - the mail budget. Only requests that clear
+  // every check count here, so a bot cannot spend a shared IP's real budget.
+  feedback: { limit: 5, windowSec: 60 * 60 }, // 5 emails per hour per IP
 } as const
