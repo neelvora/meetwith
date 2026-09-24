@@ -1,0 +1,83 @@
+import { notFound } from 'next/navigation'
+import { supabaseAdmin } from '@/lib/supabase/server'
+import { paidBookingState } from '@/app/api/bookings/[id]/payment-status/route'
+import PaidBookingStatus from './PaidBookingStatus'
+
+interface PaidBookingPageProps {
+  params: Promise<{ username: string; bookingId: string }>
+  searchParams: Promise<{ session?: string }>
+}
+
+/**
+ * Where Stripe sends the visitor after Checkout. It shows what the database
+ * says about the booking and waits for the webhook to confirm it; landing
+ * here proves nothing on its own.
+ */
+export default async function PaidBookingPage({ params, searchParams }: PaidBookingPageProps) {
+  const { username, bookingId } = await params
+  const { session } = await searchParams
+
+  if (!supabaseAdmin || !session) {
+    notFound()
+  }
+
+  const { data: user } = await supabaseAdmin
+    .from('users')
+    .select('id, name, username')
+    .eq('username', username)
+    .single()
+
+  if (!user) {
+    notFound()
+  }
+
+  const { data: payment } = await supabaseAdmin
+    .from('payments')
+    .select(`
+      id,
+      bookings (
+        id, status, start_time, end_time, duration_minutes, attendee_name, attendee_email,
+        attendee_timezone, location, event_types (name)
+      )
+    `)
+    .eq('booking_id', bookingId)
+    .eq('user_id', user.id)
+    .eq('stripe_checkout_session_id', session)
+    .single()
+
+  const booking = payment?.bookings as unknown as {
+    id: string
+    status: string
+    start_time: string
+    end_time: string
+    duration_minutes: number
+    attendee_name: string
+    attendee_email: string
+    attendee_timezone: string | null
+    location: string | null
+    event_types: { name: string } | null
+  } | null
+
+  if (!payment || !booking) {
+    notFound()
+  }
+
+  return (
+    <PaidBookingStatus
+      username={username}
+      hostName={user.name || username}
+      bookingId={booking.id}
+      sessionId={session}
+      initialState={paidBookingState(booking)}
+      initialMeetLink={booking.location}
+      eventType={{ name: booking.event_types?.name || 'Meeting', duration: booking.duration_minutes }}
+      selectedSlot={{
+        start: booking.start_time,
+        end: booking.end_time,
+        timezone: booking.attendee_timezone || undefined,
+      }}
+      attendeeName={booking.attendee_name}
+      attendeeEmail={booking.attendee_email}
+    />
+  )
+}
