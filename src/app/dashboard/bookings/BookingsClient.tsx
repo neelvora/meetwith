@@ -11,7 +11,8 @@ interface Booking {
   startTime: string
   endTime: string
   duration: number
-  status: 'confirmed' | 'cancelled' | 'completed'
+  status: 'pending' | 'confirmed' | 'cancelled' | 'completed'
+  paymentStatus?: 'pending' | 'succeeded' | 'failed' | 'refunded' | 'expired' | null
   location?: string | null
   notes?: string | null
   createdAt: string
@@ -254,7 +255,8 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
           {filteredBookings.map((booking) => {
             const past = isPast(booking.startTime)
             const cancelled = booking.status === 'cancelled'
-            const hasSyncIssue = booking.externalStatus === 'failed' || booking.externalStatus === 'not_applicable'
+            const awaitingPayment = booking.status === 'pending'
+            const hasSyncIssue = !awaitingPayment && (booking.externalStatus === 'failed' || booking.externalStatus === 'not_applicable')
             
             return (
               <Card 
@@ -263,6 +265,19 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                 className={`transition-all ${cancelled ? 'opacity-60' : ''} ${hasSyncIssue && !cancelled ? 'border-amber-500/30' : ''} ${!cancelled && !past ? 'hover:border-white/20' : ''}`}
               >
                 <CardContent className="p-4 sm:p-6">
+                  {awaitingPayment && (
+                    <div className="flex items-center gap-3 p-3 rounded-lg bg-violet-500/10 border border-violet-500/30 mb-4">
+                      <Clock className="w-5 h-5 text-violet-400 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-violet-300">Awaiting payment</p>
+                        <p className="text-xs text-violet-400/70 mt-0.5">
+                          {booking.paymentStatus === 'failed'
+                            ? 'A card was declined. The time stays held until the visitor pays or the hold runs out.'
+                            : 'The time is held until the visitor pays or the hold runs out.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                   {/* Sync Issue Banner */}
                   {hasSyncIssue && !cancelled && (
                     <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-4">
