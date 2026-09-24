@@ -4,6 +4,7 @@ import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { Navbar } from "@/components/Navbar";
 import { FeedbackButton } from "@/components/FeedbackButton";
+import { OwnerNotesWidget } from "@/components/OwnerNotesWidget";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -37,6 +38,7 @@ export default function RootLayout({
             {children}
           </main>
           <FeedbackButton />
+          <OwnerNotesWidget />
         </Providers>
       </body>
     </html>

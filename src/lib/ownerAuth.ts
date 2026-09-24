@@ -1,0 +1,7 @@
+import type { Session } from 'next-auth'
+
+export const OWNER_EMAIL = 'neelbvora@gmail.com'
+
+export function isOwner(session: Session | null): boolean {
+  return session?.user?.email?.toLowerCase() === OWNER_EMAIL
+}

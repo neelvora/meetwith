@@ -153,3 +153,22 @@ CREATE POLICY "Service role manages event_types" ON event_types
   FOR ALL USING (auth.role() = 'service_role');
 CREATE POLICY "Service role manages bookings" ON bookings
   FOR ALL USING (auth.role() = 'service_role');
+
+-- Owner notes (migration 017). Private notes-to-self written from inside the
+-- app; no foreign key into users, so it sits outside the multi-tenant model.
+CREATE TABLE IF NOT EXISTS owner_notes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_email TEXT NOT NULL,
+  route TEXT,
+  note TEXT NOT NULL,
+  context JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS owner_notes_created_at_idx
+  ON owner_notes (created_at);
+
+ALTER TABLE owner_notes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role manages owner_notes" ON owner_notes
+  FOR ALL USING (auth.role() = 'service_role');
