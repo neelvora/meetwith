@@ -124,7 +124,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   series_id UUID, -- FK to booking_series added below, once that table exists
   series_index INTEGER, -- 1-based position within the series
   payment_id UUID, -- FK to payments added below, once that table exists
-  payment_status TEXT -- Mirrors payments.status for quick lookup
+  payment_status TEXT, -- Mirrors payments.status for quick lookup
+  hold_expires_at TIMESTAMPTZ -- While a paid booking is pending, when its held time is released
 );
 
 -- Booking analytics events
@@ -269,6 +270,21 @@ BEGIN
   END IF;
 END $$;
 
+-- Two bookings for one host can never overlap while either is pending or
+-- confirmed, whatever the availability check concluded a moment earlier.
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'bookings_no_double_booking'
+  ) THEN
+    ALTER TABLE bookings
+      ADD CONSTRAINT bookings_no_double_booking
+      EXCLUDE USING gist (user_id WITH =, tstzrange(start_time, end_time) WITH &&)
+      WHERE (status IN ('pending', 'confirmed'));
+  END IF;
+END $$;
+
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_calendar_accounts_user ON calendar_accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_availability_rules_user ON availability_rules(user_id);
@@ -284,6 +300,7 @@ CREATE INDEX IF NOT EXISTS idx_bookings_reminder_query ON bookings(status, remin
 CREATE INDEX IF NOT EXISTS idx_bookings_reschedule_token ON bookings(reschedule_token);
 CREATE INDEX IF NOT EXISTS idx_bookings_series_id ON bookings(series_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_payment_id ON bookings(payment_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_hold_expires_at ON bookings(hold_expires_at) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_booking_events_user_id ON booking_events(user_id);
 CREATE INDEX IF NOT EXISTS idx_booking_events_event_type ON booking_events(event_type);
 CREATE INDEX IF NOT EXISTS idx_booking_events_created_at ON booking_events(created_at);

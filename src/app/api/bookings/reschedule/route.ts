@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { createCalendarEvent, deleteCalendarEvent, updateCalendarEvent } from '@/lib/calendar/googleClient'
 import { sendRescheduleEmails } from '@/lib/email'
 import { validateSlot } from '@/lib/availability/validateSlot'
+import { fetchBookedPeriods, releaseExpiredHolds } from '@/lib/booking/holds'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
 import { sendWebhook, buildBookingRescheduledPayload } from '@/lib/webhooks'
 import type { CalendarAccount, AvailabilityRule } from '@/types'
@@ -191,6 +192,14 @@ export async function POST(request: NextRequest) {
       created_at: r.created_at || new Date().toISOString(),
     }))
 
+    await releaseExpiredHolds(supabaseAdmin, userId)
+    const bookedPeriods = await fetchBookedPeriods(
+      supabaseAdmin,
+      userId,
+      new Date(newStartTime),
+      new Date(newEndTime)
+    )
+
     const validation = await validateSlot({
       slotStart: new Date(newStartTime),
       slotEnd: new Date(newEndTime),
@@ -199,6 +208,7 @@ export async function POST(request: NextRequest) {
       timezone: userData?.timezone || 'America/Chicago',
       minNoticeHours: settings?.min_notice || booking.event_types?.min_notice_hours || 0,
       excludeBookingId: booking.id, // Exclude the current booking from conflict check
+      bookedPeriods,
     })
 
     if (!validation.valid) {

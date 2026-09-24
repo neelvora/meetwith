@@ -3,6 +3,7 @@ import { computeAvailability } from '@/lib/availability/computeSlots'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { getDefaultAvailabilityRules } from '@/lib/availability/defaults'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
+import { fetchBookedPeriods, releaseExpiredHolds } from '@/lib/booking/holds'
 import type { CalendarAccount, AvailabilityRule } from '@/types'
 
 export async function GET(request: NextRequest) {
@@ -51,6 +52,7 @@ export async function GET(request: NextRequest) {
   let eventBufferBefore = 0
   let eventBufferAfter = 0
   let existingBookings: Array<{ start_time: string; end_time: string }> = []
+  let bookedPeriods: Array<{ start_time: string; end_time: string }> = []
 
   if (username && supabaseAdmin) {
     // Get user by username
@@ -110,6 +112,10 @@ export async function GET(request: NextRequest) {
         }
       }
 
+      // Times already booked or held for a payment in this range
+      await releaseExpiredHolds(supabaseAdmin, user.id)
+      bookedPeriods = await fetchBookedPeriods(supabaseAdmin, user.id, start, end)
+
       // If daily limit is set, fetch existing confirmed bookings in range
       if (dailyLimit > 0) {
         const { data: bookings } = await supabaseAdmin
@@ -147,6 +153,7 @@ export async function GET(request: NextRequest) {
       bufferAfter: effectiveBufferAfter,
       dailyLimit,
       existingBookings,
+      bookedPeriods,
     })
 
     // A calendar we could not read means no slot here can be trusted, so the

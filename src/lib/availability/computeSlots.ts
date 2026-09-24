@@ -22,6 +22,7 @@ export interface ComputeSlotsParams {
   bufferAfter?: number
   dailyLimit?: number // Maximum bookings per day (0 = unlimited)
   existingBookings?: Array<{ start_time: string; end_time: string }> // For daily limit counting
+  bookedPeriods?: Array<{ start_time: string; end_time: string }> // Times taken in our own records, held or confirmed
 }
 
 /** Shown to a visitor when we cannot see the host's calendar. */
@@ -270,6 +271,7 @@ export async function computeAvailability(
     bufferAfter = 0,
     dailyLimit = 0,
     existingBookings = [],
+    bookedPeriods = [],
   } = params
 
   // Get all busy periods from calendars
@@ -284,6 +286,12 @@ export async function computeAvailability(
       `[availability] holding bookings: calendar account ${unreadableAccountId} could not be read`
     )
     return { slots: [], paused: true, reason: BOOKING_PAUSED_REASON }
+  }
+
+  // A time we have already booked or are holding for a payment is busy
+  // whether or not a calendar event exists for it yet
+  for (const period of bookedPeriods) {
+    busyPeriods.push({ start: period.start_time, end: period.end_time })
   }
 
   // Count existing bookings per day for daily limit enforcement

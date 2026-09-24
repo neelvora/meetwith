@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { createCalendarEvent } from '@/lib/calendar/googleClient'
 import { sendBookingEmails } from '@/lib/email'
 import { validateSlot } from '@/lib/availability/validateSlot'
+import { fetchBookedPeriods, releaseExpiredHolds } from '@/lib/booking/holds'
 import { generateRecurringSlots, validateRecurrenceConfig, describeRecurrence } from '@/lib/booking/recurring'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
 import { sendWebhook, buildBookingCreatedPayload } from '@/lib/webhooks'
@@ -152,6 +153,14 @@ export async function POST(request: NextRequest) {
     }))
 
     // Validate each slot is available
+    await releaseExpiredHolds(supabaseAdmin, userId)
+    const bookedPeriods = await fetchBookedPeriods(
+      supabaseAdmin,
+      userId,
+      new Date(Math.min(...recurringSlots.map((slot) => slot.start.getTime()))),
+      new Date(Math.max(...recurringSlots.map((slot) => slot.end.getTime())))
+    )
+
     const unavailableSlots: number[] = []
     for (const slot of recurringSlots) {
       const validation = await validateSlot({
@@ -161,6 +170,7 @@ export async function POST(request: NextRequest) {
         availabilityRules: validRules,
         timezone: hostTimezone,
         minNoticeHours: settings?.min_notice || eventType.min_notice_hours || 0,
+        bookedPeriods,
       })
 
       if (!validation.valid) {

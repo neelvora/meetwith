@@ -10,6 +10,7 @@ export interface ValidateSlotParams {
   timezone: string
   minNoticeHours?: number
   excludeBookingId?: string // For reschedule - exclude current booking from conflict check
+  bookedPeriods?: Array<{ id: string; start_time: string; end_time: string }> // Times taken in our own records
 }
 
 export interface ValidationResult {
@@ -29,6 +30,7 @@ export async function validateSlot({
   timezone,
   minNoticeHours = 0,
   excludeBookingId,
+  bookedPeriods = [],
 }: ValidateSlotParams): Promise<ValidationResult> {
   const now = new Date()
 
@@ -91,6 +93,19 @@ export async function validateSlot({
   }
 
   if (isSlotBusy(slotStart, slotEnd, busyPeriods)) {
+    return {
+      valid: false,
+      reason: 'This time slot is no longer available',
+    }
+  }
+
+  // Our own records: a booking already confirmed, or a time held while its
+  // payment goes through, is taken even before a calendar event exists
+  const taken = bookedPeriods
+    .filter((period) => period.id !== excludeBookingId)
+    .map((period) => ({ start: period.start_time, end: period.end_time }))
+
+  if (isSlotBusy(slotStart, slotEnd, taken)) {
     return {
       valid: false,
       reason: 'This time slot is no longer available',

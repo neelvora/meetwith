@@ -82,13 +82,14 @@ export interface Booking {
   end_time: string
   duration_minutes: number
   status: 'pending' | 'confirmed' | 'cancelled'
+  hold_expires_at?: string | null
   external_status?: 'pending' | 'created' | 'failed' | 'not_applicable'
   external_error?: string
   external_retry_count?: number
   notes?: string
   // Payment fields
   payment_id?: string
-  payment_status?: 'pending' | 'succeeded' | 'failed' | 'refunded'
+  payment_status?: 'pending' | 'succeeded' | 'failed' | 'refunded' | 'expired'
   created_at: string
 }
 
@@ -163,7 +164,7 @@ export interface Payment {
   stripe_customer_id?: string
   amount_cents: number
   currency: string
-  status: 'pending' | 'succeeded' | 'failed' | 'refunded'
+  status: 'pending' | 'succeeded' | 'failed' | 'refunded' | 'expired'
   payer_email?: string
   payer_name?: string
   created_at: string
