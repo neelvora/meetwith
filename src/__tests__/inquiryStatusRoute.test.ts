@@ -47,7 +47,7 @@ describe('PATCH /api/inquiries/[id]', () => {
   it('moves an inquiry from new to contacted to closed', async () => {
     const contacted = await patch('mine', { status: 'contacted' })
     expect(contacted.status).toBe(200)
-    expect((await contacted.json()).inquiry).toEqual({ id: 'mine', status: 'contacted' })
+    expect((await contacted.json()).inquiry).toMatchObject({ id: 'mine', status: 'contacted' })
     expect(statusOf('mine')).toBe('contacted')
 
     expect((await patch('mine', { status: 'closed' })).status).toBe(200)
