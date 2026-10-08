@@ -7,6 +7,7 @@ import { sendWebhook, buildBookingCancelledPayload } from '@/lib/webhooks'
 import type { CalendarAccount } from '@/types'
 import { decryptToken } from '@/lib/crypto'
 import { reportEmailResult } from '@/lib/email/send'
+import { displayName, loadBusinessName } from '@/lib/branding'
 
 export async function POST(request: NextRequest) {
   // Rate limit cancellation attempts
@@ -102,8 +103,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to cancel booking' }, { status: 500 })
     }
 
+    const businessName = booking.users?.id ? await loadBusinessName(supabaseAdmin, booking.users.id) : null
     const cancellationEmails = await sendCancellationEmails({
-      hostName: booking.users?.name || 'Host',
+      businessName,
+      hostName: displayName({ name: booking.users?.name, business_name: businessName }, 'Host'),
       hostEmail: booking.users?.email || '',
       attendeeName: booking.attendee_name,
       attendeeEmail: booking.attendee_email,

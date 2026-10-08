@@ -10,6 +10,7 @@ import { sendWebhook, buildBookingRescheduledPayload } from '@/lib/webhooks'
 import type { CalendarAccount, AvailabilityRule } from '@/types'
 import { decryptToken } from '@/lib/crypto'
 import { reportEmailResult } from '@/lib/email/send'
+import { displayName, loadBusinessName } from '@/lib/branding'
 
 // GET: Validate reschedule token and return booking info
 export async function GET(request: NextRequest) {
@@ -308,8 +309,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Send reschedule notification emails
+    const businessName = await loadBusinessName(supabaseAdmin, userId)
     const rescheduleEmails = await sendRescheduleEmails({
-      hostName: userData?.name || 'Host',
+      businessName,
+      hostName: displayName({ name: userData?.name, business_name: businessName }, 'Host'),
       hostEmail: userData?.email || '',
       attendeeName: booking.attendee_name,
       attendeeEmail: booking.attendee_email,

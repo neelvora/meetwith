@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createCalendarEvent } from '@/lib/calendar/googleClient'
 import { sendBookingEmails } from '@/lib/email'
 import { reportEmailResult } from '@/lib/email/send'
+import { displayName, loadBusinessName } from '@/lib/branding'
 import { trackBookingEvent } from '@/lib/analytics'
 import { generateAndStoreFollowUp } from '@/lib/ai/followUp'
 import { sendWebhook, buildBookingCreatedPayload } from '@/lib/webhooks'
@@ -162,8 +163,10 @@ export async function finalizeBooking(
     console.error('Error recording calendar result on booking:', updateError)
   }
 
+  const businessName = await loadBusinessName(db, host.id)
   const emailResult = await sendBookingEmails({
-    hostName: host.name || 'Host',
+    businessName,
+    hostName: displayName({ name: host.name, business_name: businessName }, 'Host'),
     hostEmail: host.email,
     attendeeName: booking.attendee_name,
     attendeeEmail: booking.attendee_email,

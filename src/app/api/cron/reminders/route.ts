@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { sendReminderEmail } from '@/lib/email'
+import { displayName, loadBusinessName } from '@/lib/branding'
 
 // This endpoint should be called by a cron job every 15 minutes
 // In Vercel, you can set up a cron in vercel.json:
@@ -65,6 +66,7 @@ export async function GET(request: NextRequest) {
           name,
           duration_minutes,
           users!inner (
+            id,
             name,
             email,
             timezone,
@@ -96,10 +98,12 @@ export async function GET(request: NextRequest) {
         const eventType = booking.event_types as any
         const user = eventType.users
 
+        const businessName = user.id ? await loadBusinessName(supabaseAdmin!, user.id) : null
         const sent = await sendReminderEmail({
+          businessName,
           attendeeName: booking.attendee_name,
           attendeeEmail: booking.attendee_email,
-          hostName: user.name,
+          hostName: displayName({ name: user.name, business_name: businessName }, 'Host'),
           eventName: eventType.name,
           startTime: new Date(booking.start_time),
           duration: eventType.duration_minutes,

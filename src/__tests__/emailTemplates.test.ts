@@ -16,6 +16,7 @@ import {
   sendRescheduleToAttendee,
   sendRescheduleToHost,
 } from '@/lib/email'
+import { senderFor } from '@/lib/branding'
 
 const RAW = '<b>Eve</b>'
 const ESCAPED = '&lt;b&gt;Eve&lt;/b&gt;'
@@ -89,6 +90,22 @@ describe('booking email templates', () => {
     const html = lastHtml()
     expect(html).not.toContain(RAW)
     expect(html).toContain(ESCAPED)
+  })
+
+  it.each([
+    ['attendee confirmation', (b: string | null) => sendAttendeeConfirmation({ ...booking, businessName: b })],
+    ['host notification', (b: string | null) => sendHostNotification({ ...booking, businessName: b })],
+    ['cancellation to attendee', (b: string | null) => sendCancellationToAttendee({ ...cancellation, businessName: b })],
+    ['cancellation to host', (b: string | null) => sendCancellationToHost({ ...cancellation, businessName: b })],
+    ['reminder', (b: string | null) => sendReminderEmail({ ...booking, businessName: b })],
+    ['reschedule to attendee', (b: string | null) => sendRescheduleToAttendee({ ...reschedule, businessName: b })],
+    ['reschedule to host', (b: string | null) => sendRescheduleToHost({ ...reschedule, businessName: b })],
+  ])('takes the %s sender from senderFor', async (_name, send) => {
+    await send(null)
+    expect(deliverEmail.mock.calls.at(-1)![0].from).toBe(senderFor(null))
+    await send('Example Studio')
+    expect(deliverEmail.mock.calls.at(-1)![0].from).toBe(senderFor('Example Studio'))
+    expect(senderFor('Example Studio')).toContain('Example Studio <')
   })
 
   it('escapes a meet link inside an href', async () => {

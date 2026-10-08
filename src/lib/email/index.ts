@@ -1,14 +1,13 @@
 import { deliverEmail, emailConfigured } from './transport'
 import { escapeHtml } from '@/lib/spamGuard'
+import { senderFor } from '@/lib/branding'
 
 if (!emailConfigured()) {
   console.warn('RESEND_API_KEY not set - email features disabled')
 }
 
-// From address - use your verified domain
-export const FROM_EMAIL = 'MeetWith <bookings@meetwith.dev>'
-
 interface BookingDetails {
+  businessName?: string | null
   hostName: string
   hostEmail: string
   attendeeName: string
@@ -48,7 +47,7 @@ export async function sendAttendeeConfirmation(details: BookingDetails): Promise
 
   try {
     const { error } = await deliverEmail({
-      from: FROM_EMAIL,
+      from: senderFor(details.businessName),
       to: details.attendeeEmail,
       subject: `Confirmed: ${details.eventName} with ${details.hostName}`,
       html: `
@@ -169,7 +168,7 @@ export async function sendHostNotification(details: BookingDetails): Promise<boo
 
   try {
     const { error } = await deliverEmail({
-      from: FROM_EMAIL,
+      from: senderFor(details.businessName),
       to: details.hostEmail,
       subject: `New Booking: ${details.eventName} with ${details.attendeeName}`,
       html: `
@@ -302,6 +301,7 @@ export async function sendBookingEmails(details: BookingDetails): Promise<{
 }
 
 interface CancellationDetails {
+  businessName?: string | null
   hostName: string
   hostEmail: string
   attendeeName: string
@@ -322,7 +322,7 @@ export async function sendCancellationToAttendee(details: CancellationDetails): 
 
   try {
     const { error } = await deliverEmail({
-      from: FROM_EMAIL,
+      from: senderFor(details.businessName),
       to: details.attendeeEmail,
       subject: `Cancelled: ${details.eventName} with ${details.hostName}`,
       html: `
@@ -399,7 +399,7 @@ export async function sendCancellationToHost(details: CancellationDetails): Prom
 
   try {
     const { error } = await deliverEmail({
-      from: FROM_EMAIL,
+      from: senderFor(details.businessName),
       to: details.hostEmail,
       subject: `Cancelled: ${details.eventName} with ${details.attendeeName}`,
       html: `
@@ -501,6 +501,7 @@ export async function sendCancellationEmails(details: CancellationDetails): Prom
 }
 
 interface ReminderDetails {
+  businessName?: string | null
   attendeeName: string
   attendeeEmail: string
   hostName: string
@@ -526,7 +527,7 @@ export async function sendReminderEmail(details: ReminderDetails): Promise<boole
 
   try {
     const { error } = await deliverEmail({
-      from: FROM_EMAIL,
+      from: senderFor(details.businessName),
       to: details.attendeeEmail,
       subject: `Reminder: ${details.eventName} with ${details.hostName} ${reminderText}`,
       html: `
@@ -634,6 +635,7 @@ export async function sendReminderEmail(details: ReminderDetails): Promise<boole
 // ============================================
 
 interface RescheduleDetails {
+  businessName?: string | null
   hostName: string
   hostEmail: string
   attendeeName: string
@@ -659,7 +661,7 @@ export async function sendRescheduleToAttendee(details: RescheduleDetails): Prom
 
   try {
     const { error } = await deliverEmail({
-      from: FROM_EMAIL,
+      from: senderFor(details.businessName),
       to: details.attendeeEmail,
       subject: `Rescheduled: ${details.eventName} with ${details.hostName}`,
       html: `
@@ -782,7 +784,7 @@ export async function sendRescheduleToHost(details: RescheduleDetails): Promise<
 
   try {
     const { error } = await deliverEmail({
-      from: FROM_EMAIL,
+      from: senderFor(details.businessName),
       to: details.hostEmail,
       subject: `Meeting Rescheduled: ${details.eventName} with ${details.attendeeName}`,
       html: `

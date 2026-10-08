@@ -11,6 +11,7 @@ import { sendWebhook, buildBookingCreatedPayload } from '@/lib/webhooks'
 import type { CalendarAccount, AvailabilityRule, RecurrenceConfig } from '@/types'
 import { decryptToken } from '@/lib/crypto'
 import { reportEmailResult } from '@/lib/email/send'
+import { displayName, loadBusinessName } from '@/lib/branding'
 
 interface CreateRecurringRequest {
   eventTypeId: string
@@ -333,8 +334,10 @@ export async function POST(request: NextRequest) {
     if (createdBookings.length > 0) {
       const firstBooking = createdBookings[0]
       const firstDuration = Math.round((new Date(firstBooking.end_time).getTime() - new Date(firstBooking.start_time).getTime()) / 60000)
+      const businessName = await loadBusinessName(supabaseAdmin, userData.id)
       const seriesEmails = await sendBookingEmails({
-        hostName: userData.name || 'Host',
+        businessName,
+        hostName: displayName({ name: userData.name, business_name: businessName }, 'Host'),
         hostEmail: userData.email,
         attendeeName,
         attendeeEmail,

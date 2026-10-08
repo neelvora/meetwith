@@ -7,6 +7,7 @@ import { sendCancellationEmails } from '@/lib/email'
 import type { CalendarAccount } from '@/types'
 import { decryptToken } from '@/lib/crypto'
 import { reportEmailResult } from '@/lib/email/send'
+import { displayName, loadBusinessName } from '@/lib/branding'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -107,8 +108,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: 'Failed to cancel booking' }, { status: 500 })
     }
 
+    const businessName = await loadBusinessName(supabaseAdmin, user.id)
     const cancellationEmails = await sendCancellationEmails({
-      hostName: booking.users?.name || 'Host',
+      businessName,
+      hostName: displayName({ name: booking.users?.name, business_name: businessName }, 'Host'),
       hostEmail: booking.users?.email || session.user.email,
       attendeeName: booking.attendee_name,
       attendeeEmail: booking.attendee_email,

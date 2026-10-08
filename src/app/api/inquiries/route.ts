@@ -9,7 +9,7 @@ import {
 } from '@/lib/turnstile'
 import { deliverEmail, emailConfigured } from '@/lib/email/transport'
 import { reportEmailResult } from '@/lib/email/send'
-import { FROM_EMAIL } from '@/lib/email'
+import { loadBusinessName, senderFor } from '@/lib/branding'
 import { inquiryNotificationEmail, inquirySubject } from '@/lib/email/inquiry'
 import { resolveBaseUrl } from '@/lib/baseUrl'
 import { knownLinkCode } from '@/lib/links/known'
@@ -108,12 +108,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const businessName = await loadBusinessName(supabaseAdmin, host.id)
+
     // The inquiry is stored either way; a failed send is logged, not shown
     let sent = false
     if (emailConfigured() && host.email) {
       try {
         const { error: sendError } = await deliverEmail({
-          from: FROM_EMAIL,
+          from: senderFor(businessName),
           to: host.email,
           subject: inquirySubject(name),
           html: inquiryNotificationEmail({
