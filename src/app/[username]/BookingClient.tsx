@@ -146,6 +146,14 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
     setStep('intake')
   }
 
+  function restartIntake() {
+    setChosen([])
+    setQuestionIndex(0)
+    setSuggestion(null)
+    setNoMatch(false)
+    setStep('intake')
+  }
+
   function showAllServices() {
     setNoMatch(false)
     setStep('select-event')
@@ -196,7 +204,7 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
             {user.name.charAt(0)}
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">{user.name}</h1>
-          {(step === 'select-event' || step === 'intake') && (
+          {step === 'select-event' && (
             <p className="text-gray-400 text-sm max-w-md mx-auto px-4">{user.welcomeMessage}</p>
           )}
         </div>
@@ -303,6 +311,17 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
             {eventTypes.map((eventType) => (
               <EventTypeCard key={eventType.id} eventType={eventType} onSelect={handleSelectEventType} />
             ))}
+            {intakeQuestions.length > 0 && (
+              <p className="text-center text-sm">
+                <button
+                  type="button"
+                  onClick={restartIntake}
+                  className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
+                >
+                  Not sure which one? Answer the questions instead
+                </button>
+              </p>
+            )}
           </div>
         )}
 

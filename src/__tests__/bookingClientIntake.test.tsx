@@ -103,6 +103,19 @@ describe('BookingClient intake', () => {
 
     expect(screen.getAllByTestId('event-type-card')).toHaveLength(2)
     expect(screen.queryByText(/could not narrow it down/)).toBeNull()
+    // The welcome line belongs to the list, not the questions
+    expect(screen.getByText('Pick a service.')).toBeInTheDocument()
+  })
+
+  it('lets a visitor go back to the questions from the full list', () => {
+    render(<BookingClient username="neel" user={user} eventTypes={[build, intro]} intakeQuestions={questions} />)
+
+    expect(screen.queryByText('Pick a service.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip the questions and see every service' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Not sure which one? Answer the questions instead' }))
+
+    expect(screen.getByText('Question 1 of 2')).toBeInTheDocument()
+    expect(screen.queryAllByTestId('event-type-card')).toHaveLength(0)
   })
 
   it('lands on the full list with a short line when no answer maps to a service', () => {
