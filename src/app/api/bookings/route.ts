@@ -84,6 +84,7 @@ export async function POST(request: NextRequest) {
       attendeeEmail,
       attendeeTimezone,
       notes,
+      intakeAnswers,
     } = validation.data
 
     // Default response for when DB is not configured
@@ -218,6 +219,7 @@ export async function POST(request: NextRequest) {
           attendeeEmail,
           attendeeTimezone,
           notes,
+          intakeAnswers,
           baseUrl: resolveBaseUrl(request),
         })
 
@@ -249,6 +251,7 @@ export async function POST(request: NextRequest) {
           end_time: endTime,
           duration_minutes: durationMinutes,
           notes: notes || null,
+          intake_answers: intakeAnswers || null,
           status: 'confirmed',
           cancellation_token: cancellationToken,
           reschedule_token: rescheduleToken,

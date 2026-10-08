@@ -43,6 +43,7 @@ export interface StartPaidBookingParams {
   attendeeEmail: string
   attendeeTimezone?: string
   notes?: string
+  intakeAnswers?: Array<{ question: string; answer: string }>
   baseUrl: string
 }
 
@@ -78,6 +79,7 @@ export async function startPaidBooking(
       end_time: params.endTime,
       duration_minutes: params.durationMinutes,
       notes: params.notes || null,
+      intake_answers: params.intakeAnswers || null,
       status: 'pending',
       payment_status: 'pending',
       hold_expires_at: expiresAt.toISOString(),

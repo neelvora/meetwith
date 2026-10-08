@@ -15,6 +15,11 @@ const MAX_FUTURE_DAYS = 90
 // Email regex that handles most real-world addresses
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+// Intake answers travel with the booking as plain text snapshots
+const MAX_INTAKE_ANSWERS = 10
+const MAX_INTAKE_TEXT_LENGTH = 200
+const MARKUP_PATTERN = /<[^>]*>|javascript:/i
+
 // UUID regex for eventTypeId validation
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -27,6 +32,12 @@ export interface BookingRequest {
   attendeeEmail: string
   attendeeTimezone?: string
   notes?: string
+  intakeAnswers?: IntakeAnswer[]
+}
+
+export interface IntakeAnswer {
+  question: string
+  answer: string
 }
 
 export interface ValidationResult {
@@ -93,6 +104,13 @@ export function validateBookingRequest(body: unknown): ValidationResult {
     } else if (data.notes.length > 2000) {
       errors.push('notes: Notes too long')
     }
+  }
+
+  let intakeAnswers: IntakeAnswer[] | undefined
+  if (data.intakeAnswers !== undefined && data.intakeAnswers !== null) {
+    const read = readIntakeAnswers(data.intakeAnswers)
+    if (read.error) errors.push(`intakeAnswers: ${read.error}`)
+    else intakeAnswers = read.answers
   }
 
   // Early return if basic validation failed
@@ -164,6 +182,7 @@ export function validateBookingRequest(body: unknown): ValidationResult {
     eventTypeId: data.eventTypeId as string | undefined,
     attendeeTimezone: data.attendeeTimezone as string | undefined,
     notes: data.notes as string | undefined,
+    intakeAnswers,
   }
 
   return {
@@ -171,6 +190,29 @@ export function validateBookingRequest(body: unknown): ValidationResult {
     errors,
     data: errors.length === 0 ? validatedData : undefined,
   }
+}
+
+function readIntakeAnswers(value: unknown): { answers?: IntakeAnswer[]; error?: string } {
+  if (!Array.isArray(value)) return { error: 'Must be a list' }
+  if (value.length > MAX_INTAKE_ANSWERS) return { error: `At most ${MAX_INTAKE_ANSWERS} answers` }
+  if (value.length === 0) return { answers: undefined }
+
+  const answers: IntakeAnswer[] = []
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') return { error: 'Each answer must have a question and an answer' }
+    const { question, answer } = entry as Record<string, unknown>
+    if (typeof question !== 'string' || typeof answer !== 'string' || !question.trim() || !answer.trim()) {
+      return { error: 'Each answer must have a question and an answer' }
+    }
+    if (question.length > MAX_INTAKE_TEXT_LENGTH || answer.length > MAX_INTAKE_TEXT_LENGTH) {
+      return { error: `Questions and answers must be ${MAX_INTAKE_TEXT_LENGTH} characters or fewer` }
+    }
+    if (MARKUP_PATTERN.test(question) || MARKUP_PATTERN.test(answer)) {
+      return { error: 'Invalid characters in an answer' }
+    }
+    answers.push({ question: question.trim(), answer: answer.trim() })
+  }
+  return { answers }
 }
 
 /**

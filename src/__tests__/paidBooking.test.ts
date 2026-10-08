@@ -186,6 +186,53 @@ describe('booking a free or paid event type', () => {
   })
 })
 
+describe('intake answers on a booking request', () => {
+  const answers = [
+    { question: 'What do you need?', answer: 'A new site' },
+    { question: 'When do you want it?', answer: 'This month' },
+  ]
+
+  beforeEach(() => {
+    db.current = new FakeSupabase({ users: [HOST], event_types: [FREE, PAID] })
+    createCheckoutSession.mockReset()
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.stripe.test/cs_test_2', sessionId: 'cs_test_2' })
+    finalizeBooking.mockReset()
+    finalizeBooking.mockResolvedValue({ externalStatus: 'not_applicable', warnings: [] })
+  })
+
+  it('stores the answers on a free booking', async () => {
+    const res = await post({ eventTypeId: FREE.id, ...slot(9, 10), intakeAnswers: answers })
+    expect(res.status).toBe(200)
+    expect(db.current.rows('bookings')[0].intake_answers).toEqual(answers)
+  })
+
+  it('stores the answers on a held paid booking', async () => {
+    const res = await post({ eventTypeId: PAID.id, ...slot(9, 11), intakeAnswers: answers })
+    expect(res.status).toBe(200)
+    const booking = db.current.rows('bookings')[0]
+    expect(booking.status).toBe('pending')
+    expect(booking.intake_answers).toEqual(answers)
+  })
+
+  it('stores nothing when the visitor skipped the questions', async () => {
+    const res = await post({ eventTypeId: FREE.id, ...slot(9, 12) })
+    expect(res.status).toBe(200)
+    expect(db.current.rows('bookings')[0].intake_answers).toBeNull()
+  })
+
+  it.each([
+    ['not a list', 'A new site'],
+    ['an entry without an answer', [{ question: 'What do you need?' }]],
+    ['markup in an answer', [{ question: 'What do you need?', answer: '<b>A site</b>' }]],
+    ['an answer that is too long', [{ question: 'What do you need?', answer: 'x'.repeat(201) }]],
+    ['more than ten answers', Array.from({ length: 11 }, () => ({ question: 'Q', answer: 'A' }))],
+  ])('rejects %s with 400', async (_label, intakeAnswers) => {
+    const res = await post({ eventTypeId: FREE.id, ...slot(9, 13), intakeAnswers })
+    expect(res.status).toBe(400)
+    expect(db.current.rows('bookings')).toHaveLength(0)
+  })
+})
+
 describe('startPaidBooking directly', () => {
   it('reports a double booking as 409 and stores nothing', async () => {
     const times = slot(8, 9)
