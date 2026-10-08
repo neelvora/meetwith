@@ -26,14 +26,16 @@ function headerName(name: string): string {
 
 /**
  * The From header for booking and inquiry mail. EMAIL_FROM is
- * "Name <address@domain>" or a bare address. With a business name, the
- * address is kept and the name is replaced by the business name.
+ * "Name <address@domain>" or a bare address; when it is unset or holds no
+ * address, DEFAULT_FROM is used. With a business name, the address is kept
+ * and the name is replaced by the business name.
  */
 export function senderFor(businessName?: string | null): string {
-  const configured = process.env.EMAIL_FROM?.trim() || DEFAULT_FROM
+  const env = process.env.EMAIL_FROM?.trim()
+  const configured = env && addressOf(env) ? env : DEFAULT_FROM
+  const address = addressOf(configured) as string
   const name = businessName ? headerName(businessName) : ''
-  const address = addressOf(configured)
-  if (!name || !address) return configured
+  if (!name) return configured
   return `${name} <${address}>`
 }
 

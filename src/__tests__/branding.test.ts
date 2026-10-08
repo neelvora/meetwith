@@ -53,9 +53,14 @@ describe('senderFor', () => {
     expect(senderFor('Evil <x@y.z>\r\nBcc: a@b.c')).not.toMatch(/[\r\n]/)
   })
 
-  it('uses EMAIL_FROM as is when no address can be read from it', () => {
+  it('falls back to the MeetWith sender when no address can be read from EMAIL_FROM', () => {
     process.env.EMAIL_FROM = 'not an address'
-    expect(senderFor('Example Studio')).toBe('not an address')
+    expect(senderFor()).toBe(DEFAULT_FROM)
+    expect(senderFor('Example Studio')).toBe('Example Studio <bookings@meetwith.dev>')
+    process.env.EMAIL_FROM = 'Bookings <not an address>'
+    expect(senderFor()).toBe(DEFAULT_FROM)
+    process.env.EMAIL_FROM = '   '
+    expect(senderFor()).toBe(DEFAULT_FROM)
   })
 })
 
