@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { ArrowLeft, Globe } from 'lucide-react'
+import { ArrowLeft, CheckCircle, Globe } from 'lucide-react'
 import { Card, CardContent, Button } from '@/components/ui'
 import { describeServicePrice } from '@/lib/payments/price'
 import { suggestService, type ChosenOption, type ServiceSuggestion } from '@/lib/intake/suggest'
@@ -9,6 +9,8 @@ import EventTypeCard from './EventTypeCard'
 import TimeSlotPicker from './TimeSlotPicker'
 import BookingForm from './BookingForm'
 import BookingConfirmation from './BookingConfirmation'
+import InquiryForm, { type SentInquiry } from './InquiryForm'
+import { reachPhrase } from '@/lib/inquiries/contact'
 
 export interface EventType {
   id: string
@@ -52,7 +54,7 @@ interface BookingClientProps {
   notice?: string
 }
 
-type BookingStep = 'intake' | 'suggestion' | 'select-event' | 'select-time' | 'enter-details' | 'confirmed'
+type BookingStep = 'intake' | 'suggestion' | 'select-event' | 'select-time' | 'enter-details' | 'confirmed' | 'inquiry' | 'inquiry-sent'
 
 interface SelectedSlot {
   date: string
@@ -79,6 +81,8 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
   const [suggestion, setSuggestion] = useState<ServiceSuggestion<EventType> | null>(null)
   const [noMatch, setNoMatch] = useState(false)
   const [cameFrom, setCameFrom] = useState<'select-event' | 'suggestion'>('select-event')
+  const [inquiryFrom, setInquiryFrom] = useState<'select-event' | 'suggestion'>('select-event')
+  const [sentInquiry, setSentInquiry] = useState<SentInquiry | null>(null)
   const hasTrackedIntake = useRef(false)
   const [selectedEventType, setSelectedEventType] = useState<EventType | null>(null)
   const [selectedSlot, setSelectedSlot] = useState<SelectedSlot | null>(null)
@@ -157,6 +161,16 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
   function showAllServices() {
     setNoMatch(false)
     setStep('select-event')
+  }
+
+  function startInquiry(from: 'select-event' | 'suggestion') {
+    setInquiryFrom(from)
+    setStep('inquiry')
+  }
+
+  function handleInquirySent(inquiry: SentInquiry) {
+    setSentInquiry(inquiry)
+    setStep('inquiry-sent')
   }
 
   const intakeAnswers = chosen.map((option, index) => ({
@@ -297,6 +311,15 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
                 See all services
               </button>
             </div>
+            <p className="text-center text-sm">
+              <button
+                type="button"
+                onClick={() => startInquiry('suggestion')}
+                className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
+              >
+                Rather not book a time? Ask us to get in touch instead.
+              </button>
+            </p>
           </div>
         )}
 
@@ -322,7 +345,45 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
                 </button>
               </p>
             )}
+            <p className="text-center text-sm">
+              <button
+                type="button"
+                onClick={() => startInquiry('select-event')}
+                className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
+              >
+                Not ready to book? Ask us to get in touch instead.
+              </button>
+            </p>
           </div>
+        )}
+
+        {/* Step: Ask to be contacted instead of booking a time */}
+        {step === 'inquiry' && (
+          <InquiryForm
+            username={username}
+            eventTypeId={suggestion?.eventType.id ?? null}
+            intakeAnswers={intakeAnswers}
+            onBack={() => setStep(inquiryFrom)}
+            onSuccess={handleInquirySent}
+          />
+        )}
+
+        {step === 'inquiry-sent' && sentInquiry && (
+          <Card variant="glass">
+            <CardContent className="p-6 text-center space-y-4">
+              <CheckCircle className="w-10 h-10 text-green-400 mx-auto" />
+              <p className="text-white" data-testid="inquiry-sent">
+                Got it. We will reach out {reachPhrase(sentInquiry)}.
+              </p>
+              <button
+                type="button"
+                onClick={showAllServices}
+                className="text-sm text-violet-400 hover:text-violet-300 underline underline-offset-2"
+              >
+                Back to the services
+              </button>
+            </CardContent>
+          </Card>
         )}
 
         {/* Step: Select Time Slot */}
