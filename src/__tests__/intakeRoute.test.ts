@@ -154,6 +154,19 @@ describe('intake questions API', () => {
     expect(db.current.rows('intake_options').map((o) => o.label)).toEqual(['Answer 1', 'Answer 2'])
   })
 
+  it('rejects a PUT that points an answer at someone else\'s service and changes nothing', async () => {
+    await POST(request('POST', { prompt: 'What do you need?', options: options(2) }))
+    const [question] = db.current.rows('intake_questions')
+
+    const res = await PUT(
+      request('PUT', { prompt: 'Changed', options: [{ label: 'This', event_type_id: 'svc-theirs' }] }),
+      params(question.id as string)
+    )
+    expect(res.status).toBe(400)
+    expect(db.current.rows('intake_questions')[0].prompt).toBe('What do you need?')
+    expect(db.current.rows('intake_options').map((o) => o.label)).toEqual(['Answer 1', 'Answer 2'])
+  })
+
   it('returns 404 when updating a question that is not yours', async () => {
     db.current.rows('intake_questions').push({ id: 'q-theirs', user_id: 'someone-else', prompt: 'Theirs' })
     const res = await PUT(request('PUT', { prompt: 'Mine now', options: [] }), params('q-theirs'))
