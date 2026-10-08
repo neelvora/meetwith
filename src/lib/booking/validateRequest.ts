@@ -191,7 +191,7 @@ export function validateBookingRequest(body: unknown): ValidationResult {
   }
 }
 
-function readIntakeAnswers(value: unknown): { answers?: IntakeAnswer[]; error?: string } {
+export function readIntakeAnswers(value: unknown): { answers?: IntakeAnswer[]; error?: string } {
   if (!Array.isArray(value)) return { error: 'Must be a list' }
   if (value.length > MAX_INTAKE_ANSWERS) return { error: `At most ${MAX_INTAKE_ANSWERS} answers` }
   if (value.length === 0) return { answers: undefined }
