@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS booking_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   booking_id UUID REFERENCES bookings(id) ON DELETE SET NULL,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  event_type VARCHAR(50) NOT NULL, -- 'page_view', 'slot_selected', 'booking_created', 'booking_cancelled'
+  event_type VARCHAR(50) NOT NULL, -- 'page_view', 'slot_selected', 'intake_started', 'booking_created', 'booking_cancelled'
   event_data JSONB DEFAULT '{}'::jsonb,
   referrer TEXT,
   user_agent TEXT,
