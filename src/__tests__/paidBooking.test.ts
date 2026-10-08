@@ -239,6 +239,56 @@ describe('intake answers on a booking request', () => {
   })
 })
 
+describe('a short link code on a booking request', () => {
+  const LINKS = [
+    { id: 'link-1', user_id: 'host', code: 'card2345', label: 'Market table', is_active: true },
+    { id: 'link-2', user_id: 'host', code: 'past2345', label: 'Old flyer', is_active: false },
+    { id: 'link-3', user_id: 'someone-else', code: 'them2345', label: 'Not theirs', is_active: true },
+  ]
+
+  beforeEach(() => {
+    db.current = new FakeSupabase({ users: [HOST], event_types: [FREE, PAID], short_links: LINKS })
+    createCheckoutSession.mockReset()
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.stripe.test/cs_test_3', sessionId: 'cs_test_3' })
+    finalizeBooking.mockReset()
+    finalizeBooking.mockResolvedValue({ externalStatus: 'not_applicable', warnings: [] })
+  })
+
+  it('stores the code of an active link on a free booking', async () => {
+    const res = await post({ eventTypeId: FREE.id, ...slot(10, 10), linkCode: 'card2345' })
+    expect(res.status).toBe(200)
+    expect(db.current.rows('bookings')[0].link_code).toBe('card2345')
+  })
+
+  it('stores the code of an active link on a held paid booking', async () => {
+    const res = await post({ eventTypeId: PAID.id, ...slot(10, 11), linkCode: 'card2345' })
+    expect(res.status).toBe(200)
+    const booking = db.current.rows('bookings')[0]
+    expect(booking.status).toBe('pending')
+    expect(booking.link_code).toBe('card2345')
+  })
+
+  it.each([
+    ['a code no link has', 'zzzz2345'],
+    ['a turned off link', 'past2345'],
+    ["another owner's link", 'them2345'],
+  ])('stores no code for %s and still books', async (_label, linkCode) => {
+    const res = await post({ eventTypeId: FREE.id, ...slot(10, 12), linkCode })
+    expect(res.status).toBe(200)
+    expect(db.current.rows('bookings')[0].link_code ?? null).toBeNull()
+  })
+
+  it.each([
+    ['characters outside the code alphabet', 'abc123'],
+    ['more than 16 characters', 'a'.repeat(17)],
+    ['a number', 12345678],
+  ])('rejects a link code with %s', async (_label, linkCode) => {
+    const res = await post({ eventTypeId: FREE.id, ...slot(10, 13), linkCode })
+    expect(res.status).toBe(400)
+    expect(db.current.rows('bookings')).toHaveLength(0)
+  })
+})
+
 describe('startPaidBooking directly', () => {
   it('reports a double booking as 409 and stores nothing', async () => {
     const times = slot(8, 9)

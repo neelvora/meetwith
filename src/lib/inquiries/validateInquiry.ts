@@ -3,7 +3,7 @@
  * booking a time. Same shape as validateBookingRequest.
  */
 
-import { readIntakeAnswers, type IntakeAnswer } from '@/lib/booking/validateRequest'
+import { readIntakeAnswers, readLinkCode, type IntakeAnswer } from '@/lib/booking/validateRequest'
 import { checkName, isDisposableEmail, isValidEmail } from '@/lib/spamGuard'
 
 export const CONTACT_PREFERENCES = ['email', 'text', 'phone'] as const
@@ -26,6 +26,7 @@ export interface InquiryRequest {
   phone?: string
   message?: string
   intakeAnswers?: IntakeAnswer[]
+  linkCode?: string
 }
 
 export interface InquiryValidationResult {
@@ -135,6 +136,9 @@ export function validateInquiry(body: unknown): InquiryValidationResult {
     }
   }
 
+  const link = readLinkCode(data.linkCode)
+  if (link.error) errors.push(`linkCode: ${link.error}`)
+
   if (errors.length > 0) {
     return { valid: false, errors }
   }
@@ -151,6 +155,7 @@ export function validateInquiry(body: unknown): InquiryValidationResult {
       phone,
       message,
       intakeAnswers,
+      linkCode: link.code,
     },
   }
 }

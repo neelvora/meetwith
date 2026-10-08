@@ -16,6 +16,7 @@ import {
 } from '@/lib/booking/holds'
 import { isPaidEventType, startPaidBooking } from '@/lib/payments/checkout'
 import { resolveBaseUrl } from '@/lib/baseUrl'
+import { knownLinkCode } from '@/lib/links/known'
 import {
   TURNSTILE_TOKEN_FIELD,
   turnstileRejection,
@@ -85,6 +86,7 @@ export async function POST(request: NextRequest) {
       attendeeTimezone,
       notes,
       intakeAnswers,
+      linkCode,
     } = validation.data
 
     // Default response for when DB is not configured
@@ -121,6 +123,8 @@ export async function POST(request: NextRequest) {
           .single()
         eventType = et
       }
+
+      const storedLinkCode = await knownLinkCode(supabaseAdmin, user.id, linkCode)
 
       // 2.5 Validate the slot is still available (prevent double-bookings)
       // Use ensureAvailabilityRules to create defaults if user has none
@@ -220,6 +224,7 @@ export async function POST(request: NextRequest) {
           attendeeTimezone,
           notes,
           intakeAnswers,
+          linkCode: storedLinkCode,
           baseUrl: resolveBaseUrl(request),
         })
 
@@ -252,6 +257,7 @@ export async function POST(request: NextRequest) {
           duration_minutes: durationMinutes,
           notes: notes || null,
           ...(intakeAnswers ? { intake_answers: intakeAnswers } : {}),
+          ...(storedLinkCode ? { link_code: storedLinkCode } : {}),
           status: 'confirmed',
           cancellation_token: cancellationToken,
           reschedule_token: rescheduleToken,

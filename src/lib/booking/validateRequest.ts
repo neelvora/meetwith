@@ -3,6 +3,8 @@
  * Validates fields, duration, timing, and slot granularity before processing
  */
 
+import { isLinkCode } from '@/lib/links/code'
+
 // Valid slot durations (in minutes) - must match event type options
 const VALID_DURATIONS = [15, 30, 45, 60, 90, 120]
 
@@ -32,6 +34,7 @@ export interface BookingRequest {
   attendeeTimezone?: string
   notes?: string
   intakeAnswers?: IntakeAnswer[]
+  linkCode?: string
 }
 
 export interface IntakeAnswer {
@@ -112,6 +115,9 @@ export function validateBookingRequest(body: unknown): ValidationResult {
     else intakeAnswers = read.answers
   }
 
+  const link = readLinkCode(data.linkCode)
+  if (link.error) errors.push(`linkCode: ${link.error}`)
+
   // Early return if basic validation failed
   if (errors.length > 0) {
     return { valid: false, errors }
@@ -182,6 +188,7 @@ export function validateBookingRequest(body: unknown): ValidationResult {
     attendeeTimezone: data.attendeeTimezone as string | undefined,
     notes: data.notes as string | undefined,
     intakeAnswers,
+    linkCode: link.code,
   }
 
   return {
@@ -209,6 +216,13 @@ export function readIntakeAnswers(value: unknown): { answers?: IntakeAnswer[]; e
     answers.push({ question: question.trim(), answer: answer.trim() })
   }
   return { answers }
+}
+
+/** The short link code a visit arrived through. Absent is fine; anything not shaped like a code is refused. */
+export function readLinkCode(value: unknown): { code?: string; error?: string } {
+  if (value === undefined || value === null || value === '') return {}
+  if (!isLinkCode(value)) return { error: 'Invalid link code' }
+  return { code: value }
 }
 
 /**

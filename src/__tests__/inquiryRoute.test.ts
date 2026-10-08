@@ -160,6 +160,28 @@ describe('POST /api/inquiries', () => {
     expect(deliverEmail).not.toHaveBeenCalled()
   })
 
+  it('stores the code of an active link on the inquiry', async () => {
+    db.current.rows('short_links').push({ id: 'link-1', user_id: 'host', code: 'card2345', label: 'Market table', is_active: true })
+    const res = await post({ contactPreference: 'email', email: 'pat@example.com', linkCode: 'card2345' })
+    expect(res.status).toBe(200)
+    expect(db.current.rows('inquiries')[0].link_code).toBe('card2345')
+  })
+
+  it("stores no code for one that is unknown or another owner's", async () => {
+    db.current.rows('short_links').push({ id: 'link-2', user_id: 'other', code: 'them2345', label: 'Theirs', is_active: true })
+    await post({ contactPreference: 'email', email: 'pat@example.com', linkCode: 'zzzz2345' })
+    await post({ contactPreference: 'email', email: 'pat@example.com', linkCode: 'them2345' })
+    const rows = db.current.rows('inquiries')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) expect(row.link_code ?? null).toBeNull()
+  })
+
+  it('rejects a malformed link code and stores nothing', async () => {
+    const res = await post({ contactPreference: 'email', email: 'pat@example.com', linkCode: 'not a code' })
+    expect(res.status).toBe(400)
+    expect(db.current.rows('inquiries')).toHaveLength(0)
+  })
+
   it('returns 404 for a username that does not exist', async () => {
     const res = await post({ username: 'nobody', contactPreference: 'email', email: 'pat@example.com' })
     expect(res.status).toBe(404)

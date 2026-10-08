@@ -12,6 +12,7 @@ import { reportEmailResult } from '@/lib/email/send'
 import { FROM_EMAIL } from '@/lib/email'
 import { inquiryNotificationEmail, inquirySubject } from '@/lib/email/inquiry'
 import { resolveBaseUrl } from '@/lib/baseUrl'
+import { knownLinkCode } from '@/lib/links/known'
 
 function tooMany(resetIn: number) {
   return NextResponse.json(
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 })
     }
 
-    const { username, eventTypeId, name, contactPreference, email, phone, message, intakeAnswers } = validation.data
+    const { username, eventTypeId, name, contactPreference, email, phone, message, intakeAnswers, linkCode } = validation.data
 
     const { data: host, error: hostError } = await supabaseAdmin
       .from('users')
@@ -80,6 +81,8 @@ export async function POST(request: NextRequest) {
       service = data
     }
 
+    const storedLinkCode = await knownLinkCode(supabaseAdmin, host.id, linkCode)
+
     const { data: inquiry, error: insertError } = await supabaseAdmin
       .from('inquiries')
       .insert({
@@ -91,6 +94,7 @@ export async function POST(request: NextRequest) {
         contact_preference: contactPreference,
         message: message ?? null,
         intake_answers: intakeAnswers ?? null,
+        ...(storedLinkCode ? { link_code: storedLinkCode } : {}),
         status: 'new',
       })
       .select('id')
