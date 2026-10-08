@@ -11,6 +11,7 @@ interface UserProfile {
   email: string
   image?: string
   brand_color: string
+  business_name: string
   welcome_message: string
   notifications: {
     email_confirmations: boolean
@@ -43,6 +44,7 @@ export default function SettingsClient({ initialProfile }: Props) {
     email: initialProfile.email || '',
     image: initialProfile.image,
     brand_color: 'violet',
+    business_name: '',
     welcome_message: 'Welcome! Please select a time that works for you.',
     notifications: {
       email_confirmations: true,
@@ -56,6 +58,7 @@ export default function SettingsClient({ initialProfile }: Props) {
   const [notification, setNotification] = useState<{ type: 'success' | 'error', message: string } | null>(null)
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle')
   const [originalUsername, setOriginalUsername] = useState<string>('')
+  const [savedBusinessName, setSavedBusinessName] = useState('')
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
@@ -117,10 +120,12 @@ export default function SettingsClient({ initialProfile }: Props) {
             ...prev,
             username,
             brand_color: data.settings.brand_color || prev.brand_color,
+            business_name: data.settings.business_name || '',
             welcome_message: data.settings.welcome_message || prev.welcome_message,
             notifications: data.settings.notifications || prev.notifications,
           }))
           setOriginalUsername(username)
+          setSavedBusinessName(data.settings.business_name || '')
         }
       }
     } catch (error) {
@@ -131,7 +136,9 @@ export default function SettingsClient({ initialProfile }: Props) {
   async function saveSection(section: string) {
     setSaving(section)
     setNotification(null)
-    
+    const businessName = profile.business_name.trim()
+    const businessNameChanged = businessName !== savedBusinessName
+
     try {
       const res = await fetch('/api/settings', {
         method: 'POST',
@@ -145,6 +152,8 @@ export default function SettingsClient({ initialProfile }: Props) {
           branding: {
             brand_color: profile.brand_color,
             welcome_message: profile.welcome_message,
+            // Only sent when changed, so the color and message save on their own
+            ...(businessNameChanged ? { business_name: businessName } : {}),
           },
           notifications: profile.notifications,
         }),
@@ -159,6 +168,11 @@ export default function SettingsClient({ initialProfile }: Props) {
       if (section === 'profile') {
         setOriginalUsername(profile.username)
         setUsernameStatus('idle')
+      }
+
+      if (section === 'branding' && businessNameChanged) {
+        setSavedBusinessName(businessName)
+        setProfile(prev => ({ ...prev, business_name: businessName }))
       }
 
       setNotification({ type: 'success', message: 'Settings saved successfully!' })
@@ -385,6 +399,19 @@ export default function SettingsClient({ initialProfile }: Props) {
                 />
               ))}
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Input
+              label="Business name"
+              value={profile.business_name}
+              onChange={(e) => setProfile(prev => ({ ...prev, business_name: e.target.value }))}
+              placeholder="Your business name"
+              maxLength={80}
+            />
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Shown on your booking page and in emails instead of your own name. Leave it empty to use your name.
+            </p>
           </div>
 
           <Input 
