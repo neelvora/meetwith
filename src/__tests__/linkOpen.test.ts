@@ -18,7 +18,7 @@ describe('opening a short link', () => {
       short_links: [
         { id: 'link-questions', user_id: 'owner', code: 'qstn2345', label: 'Market table', event_type_id: null, is_active: true },
         { id: 'link-service', user_id: 'owner', code: 'srvc2345', label: 'Paid card', event_type_id: 'svc-paid', is_active: true },
-        { id: 'link-off', user_id: 'owner', code: 'off23456', label: 'Old flyer', event_type_id: null, is_active: false },
+        { id: 'link-off', user_id: 'owner', code: 'past2345', label: 'Old flyer', event_type_id: null, is_active: false },
       ],
     })
   })
@@ -67,7 +67,7 @@ describe('opening a short link', () => {
     expect((db.rows('booking_events')[0].event_data as { bot: boolean }).bot).toBe(true)
   })
 
-  it.each([['nosuchcd'], ['off23456'], ['not a code!']])('returns null and records nothing for %s', async (code) => {
+  it.each([['unkn2345'], ['past2345'], ['not a code!']])('returns null and records nothing for %s', async (code) => {
     expect(await open(code)).toBeNull()
     expect(db.rows('booking_events')).toHaveLength(0)
   })
