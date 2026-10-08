@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
 
   const { data: existing } = await supabaseAdmin
     .from('intake_questions')
-    .select('id')
+    .select('id, sort_index')
     .eq('user_id', session.user.id)
 
   const count = existing?.length || 0
@@ -60,9 +60,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `You can have at most ${MAX_QUESTIONS} questions` }, { status: 400 })
   }
 
+  const nextSortIndex = (existing || []).reduce((max, row) => Math.max(max, (row.sort_index as number) + 1), 0)
+
   const { data: question, error } = await supabaseAdmin
     .from('intake_questions')
-    .insert({ user_id: session.user.id, prompt, is_active, sort_index: count })
+    .insert({ user_id: session.user.id, prompt, is_active, sort_index: nextSortIndex })
     .select('id, user_id, prompt, sort_index, is_active')
     .single()
 

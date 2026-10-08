@@ -170,6 +170,15 @@ describe('intake questions API', () => {
     expect(db.current.rows('intake_questions')).toHaveLength(0)
   })
 
+  it('puts a new question last after one in the middle was deleted', async () => {
+    for (const prompt of ['First', 'Second', 'Third']) await POST(request('POST', { prompt }))
+    const second = db.current.rows('intake_questions')[1]
+    await DELETE(request('DELETE'), params(second.id as string))
+
+    await POST(request('POST', { prompt: 'Fourth' }))
+    expect(db.current.rows('intake_questions').map((q) => q.sort_index)).toEqual([0, 2, 3])
+  })
+
   it('reorders questions', async () => {
     await POST(request('POST', { prompt: 'First' }))
     await POST(request('POST', { prompt: 'Second' }))
