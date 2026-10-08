@@ -380,9 +380,7 @@ export async function sendCancellationToAttendee(details: CancellationDetails): 
               <tr>
                 <td>
                   <div style="text-align: center; margin-bottom: 32px;">
-                    <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #ffffff;">
-                      <span style="color: #8b5cf6;">Meet</span>With
-                    </h1>
+                    <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #ffffff;">${escapeHtml(details.hostName)}</h1>
                   </div>
                   
                   <div style="text-align: center; margin-bottom: 24px;">
@@ -586,9 +584,7 @@ export async function sendReminderEmail(details: ReminderDetails): Promise<boole
                 <td>
                   <!-- Logo -->
                   <div style="text-align: center; margin-bottom: 32px;">
-                    <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #ffffff;">
-                      <span style="color: #8b5cf6;">Meet</span>With
-                    </h1>
+                    <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #ffffff;">${escapeHtml(details.hostName)}</h1>
                   </div>
                   
                   <!-- Reminder Badge -->
@@ -720,9 +716,7 @@ export async function sendRescheduleToAttendee(details: RescheduleDetails): Prom
                 <td>
                   <!-- Logo -->
                   <div style="text-align: center; margin-bottom: 32px;">
-                    <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #ffffff;">
-                      <span style="color: #8b5cf6;">Meet</span>With
-                    </h1>
+                    <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #ffffff;">${escapeHtml(details.hostName)}</h1>
                   </div>
                   
                   <!-- Reschedule Badge -->

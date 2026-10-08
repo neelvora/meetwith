@@ -108,6 +108,34 @@ describe('booking email templates', () => {
     expect(senderFor('Example Studio')).toContain('Example Studio <')
   })
 
+  it.each([
+    ['attendee confirmation', () => sendAttendeeConfirmation(booking)],
+    ['cancellation to attendee', () => sendCancellationToAttendee(cancellation)],
+    ['reminder', () => sendReminderEmail(booking)],
+    ['reschedule to attendee', () => sendRescheduleToAttendee(reschedule)],
+  ])('heads the %s with the business name instead of the MeetWith wordmark', async (_name, send) => {
+    await send()
+    const html = lastHtml()
+    expect(html).toContain('>Example Studio</h1>')
+    expect(html).not.toContain('Meet</span>With')
+  })
+
+  it.each([
+    ['host notification', () => sendHostNotification(booking)],
+    ['cancellation to host', () => sendCancellationToHost(cancellation)],
+    ['reschedule to host', () => sendRescheduleToHost(reschedule)],
+  ])('keeps the MeetWith wordmark on the %s', async (_name, send) => {
+    await send()
+    expect(lastHtml()).toContain('Meet</span>With')
+  })
+
+  it('escapes the business name in the header', async () => {
+    await sendReminderEmail({ ...booking, hostName: RAW })
+    const html = lastHtml()
+    expect(html).toContain(`>${ESCAPED}</h1>`)
+    expect(html).not.toContain(RAW)
+  })
+
   it('writes the attendee confirmation as the business, with the paid and calendar lines only when they apply', async () => {
     await sendAttendeeConfirmation({ ...booking, businessName: 'Example Studio' })
     let html = lastHtml()
