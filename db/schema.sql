@@ -264,6 +264,23 @@ CREATE TABLE IF NOT EXISTS intake_options (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Inquiries (migration 022). A visitor who asked to be contacted instead of
+-- booking a time. Beside bookings, never a booking: no time, calendar or payment.
+CREATE TABLE IF NOT EXISTS inquiries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_type_id UUID REFERENCES event_types(id) ON DELETE SET NULL, -- the service they looked at or were suggested
+  name TEXT NOT NULL,
+  email TEXT,
+  phone TEXT,
+  contact_preference TEXT NOT NULL CHECK (contact_preference IN ('email', 'text', 'phone')),
+  message TEXT,
+  intake_answers JSONB, -- [{question, answer}] as the visitor saw them
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'contacted', 'closed')),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Migration history
 CREATE TABLE IF NOT EXISTS migrations (
   id SERIAL PRIMARY KEY,
@@ -347,6 +364,7 @@ CREATE INDEX IF NOT EXISTS beta_signups_pending_idx ON beta_signups(created_at) 
 CREATE INDEX IF NOT EXISTS owner_notes_created_at_idx ON owner_notes(created_at);
 CREATE INDEX IF NOT EXISTS idx_intake_questions_user_sort ON intake_questions(user_id, sort_index);
 CREATE INDEX IF NOT EXISTS idx_intake_options_question_sort ON intake_options(question_id, sort_index);
+CREATE INDEX IF NOT EXISTS idx_inquiries_user_created ON inquiries(user_id, created_at DESC);
 
 -- Updated at trigger function
 CREATE OR REPLACE FUNCTION update_updated_at()
@@ -391,6 +409,11 @@ CREATE TRIGGER update_intake_questions_updated_at
   BEFORE UPDATE ON intake_questions
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
+DROP TRIGGER IF EXISTS update_inquiries_updated_at ON inquiries;
+CREATE TRIGGER update_inquiries_updated_at
+  BEFORE UPDATE ON inquiries
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
 -- Daily stats view for the analytics dashboard
 CREATE OR REPLACE VIEW booking_daily_stats
 WITH (security_invoker = true)
@@ -421,6 +444,7 @@ ALTER TABLE beta_signups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE owner_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intake_questions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intake_options ENABLE ROW LEVEL SECURITY;
+ALTER TABLE inquiries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE migrations ENABLE ROW LEVEL SECURITY;
 
 -- Policies. All access comes from the Next.js backend using the service role,
@@ -511,6 +535,10 @@ CREATE POLICY "Service role manages intake_questions" ON intake_questions
 
 DROP POLICY IF EXISTS "Service role manages intake_options" ON intake_options;
 CREATE POLICY "Service role manages intake_options" ON intake_options
+  FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages inquiries" ON inquiries;
+CREATE POLICY "Service role manages inquiries" ON inquiries
   FOR ALL USING (auth.role() = 'service_role');
 
 DROP POLICY IF EXISTS "Service role manages migrations" ON migrations;
