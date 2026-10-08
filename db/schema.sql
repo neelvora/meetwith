@@ -126,7 +126,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   payment_id UUID, -- FK to payments added below, once that table exists
   payment_status TEXT, -- Mirrors payments.status for quick lookup
   hold_expires_at TIMESTAMPTZ, -- While a paid booking is pending, when its held time is released
-  intake_answers JSONB -- [{question, answer}] as the visitor saw them, kept even if the questions change
+  intake_answers JSONB, -- [{question, answer}] as the visitor saw them, kept even if the questions change
+  link_code TEXT -- the short link code the visit arrived through, when there was one
 );
 
 -- Booking analytics events
@@ -134,7 +135,7 @@ CREATE TABLE IF NOT EXISTS booking_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   booking_id UUID REFERENCES bookings(id) ON DELETE SET NULL,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  event_type VARCHAR(50) NOT NULL, -- 'page_view', 'slot_selected', 'intake_started', 'booking_created', 'booking_cancelled'
+  event_type VARCHAR(50) NOT NULL, -- 'page_view', 'slot_selected', 'intake_started', 'link_open', 'booking_created', 'booking_cancelled'
   event_data JSONB DEFAULT '{}'::jsonb,
   referrer TEXT,
   user_agent TEXT,
@@ -278,6 +279,20 @@ CREATE TABLE IF NOT EXISTS inquiries (
   intake_answers JSONB, -- [{question, answer}] as the visitor saw them
   status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'contacted', 'closed')),
   created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  link_code TEXT -- the short link code the visit arrived through, when there was one
+);
+
+-- Short links (migration 023). One per card or campaign. Opening one is
+-- counted in booking_events as 'link_open'; this table only lists the links.
+CREATE TABLE IF NOT EXISTS short_links (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code TEXT NOT NULL UNIQUE, -- the part after /l/ in the short URL
+  label TEXT NOT NULL, -- the card or campaign, as the owner named it
+  event_type_id UUID REFERENCES event_types(id) ON DELETE SET NULL, -- null opens the questions
+  is_active BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -365,6 +380,7 @@ CREATE INDEX IF NOT EXISTS owner_notes_created_at_idx ON owner_notes(created_at)
 CREATE INDEX IF NOT EXISTS idx_intake_questions_user_sort ON intake_questions(user_id, sort_index);
 CREATE INDEX IF NOT EXISTS idx_intake_options_question_sort ON intake_options(question_id, sort_index);
 CREATE INDEX IF NOT EXISTS idx_inquiries_user_created ON inquiries(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_short_links_user_created ON short_links(user_id, created_at DESC);
 
 -- Updated at trigger function
 CREATE OR REPLACE FUNCTION update_updated_at()
@@ -414,6 +430,11 @@ CREATE TRIGGER update_inquiries_updated_at
   BEFORE UPDATE ON inquiries
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
+DROP TRIGGER IF EXISTS update_short_links_updated_at ON short_links;
+CREATE TRIGGER update_short_links_updated_at
+  BEFORE UPDATE ON short_links
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
 -- Daily stats view for the analytics dashboard
 CREATE OR REPLACE VIEW booking_daily_stats
 WITH (security_invoker = true)
@@ -445,6 +466,7 @@ ALTER TABLE owner_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intake_questions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intake_options ENABLE ROW LEVEL SECURITY;
 ALTER TABLE inquiries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE short_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE migrations ENABLE ROW LEVEL SECURITY;
 
 -- Policies. All access comes from the Next.js backend using the service role,
@@ -539,6 +561,10 @@ CREATE POLICY "Service role manages intake_options" ON intake_options
 
 DROP POLICY IF EXISTS "Service role manages inquiries" ON inquiries;
 CREATE POLICY "Service role manages inquiries" ON inquiries
+  FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages short_links" ON short_links;
+CREATE POLICY "Service role manages short_links" ON short_links
   FOR ALL USING (auth.role() = 'service_role');
 
 DROP POLICY IF EXISTS "Service role manages migrations" ON migrations;
