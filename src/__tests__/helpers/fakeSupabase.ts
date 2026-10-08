@@ -38,18 +38,21 @@ export class FakeSupabase {
     }
   }
 
-  private failures: { table: string; op: string }[] = []
+  private failures: { table: string; op: string; code: string }[] = []
 
-  /** Make the next matching write fail the way a database error would. */
-  failNext(table: string, op: 'insert' | 'update' | 'delete') {
-    this.failures.push({ table, op })
+  /**
+   * Make the next matching write fail the way a database error would. Pass a
+   * Postgres code to imitate a specific error, such as 23505 for a duplicate.
+   */
+  failNext(table: string, op: 'insert' | 'update' | 'delete', code = 'XX000') {
+    this.failures.push({ table, op, code })
   }
 
-  takeFailure(table: string, op: string): boolean {
+  takeFailure(table: string, op: string): string | null {
     const index = this.failures.findIndex((f) => f.table === table && f.op === op)
-    if (index === -1) return false
-    this.failures.splice(index, 1)
-    return true
+    if (index === -1) return null
+    const [failure] = this.failures.splice(index, 1)
+    return failure.code
   }
 
   rows(table: string): Row[] {
@@ -76,6 +79,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   private wantMaybeSingle = false
   private orderBy: { column: string; ascending: boolean }[] = []
   private limitTo: number | null = null
+  private offset = 0
 
   constructor(private db: FakeSupabase, private table: string) {}
 
@@ -151,6 +155,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     this.limitTo = count
     return this
   }
+  range(from: number, to: number) {
+    this.offset = from
+    this.limitTo = to - from + 1
+    return this
+  }
   single() {
     this.wantSingle = true
     return this
@@ -215,8 +224,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     const rows = this.db.rows(this.table)
     let result: Row[] = []
 
-    if (this.op !== 'select' && this.db.takeFailure(this.table, this.op)) {
-      return { data: null, error: { code: 'XX000', message: `simulated ${this.op} failure` } }
+    const failureCode = this.op !== 'select' ? this.db.takeFailure(this.table, this.op) : null
+    if (failureCode) {
+      return { data: null, error: { code: failureCode, message: `simulated ${this.op} failure` } }
     }
 
     if (this.op === 'insert') {
@@ -255,7 +265,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
           return 0
         })
       }
-      if (this.limitTo !== null) result = result.slice(0, this.limitTo)
+      if (this.offset > 0 || this.limitTo !== null) {
+        result = result.slice(this.offset, this.limitTo === null ? undefined : this.offset + this.limitTo)
+      }
     }
 
     if ((this.op === 'insert' || this.op === 'update' || this.op === 'delete') && !this.returning && !this.wantSingle) {
