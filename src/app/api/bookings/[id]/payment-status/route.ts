@@ -28,7 +28,7 @@ export async function GET(
 
   const { data: payment } = await supabaseAdmin
     .from('payments')
-    .select('id, status, bookings (id, status, payment_status, location)')
+    .select('id, status, bookings!payments_booking_id_fkey (id, status, payment_status, location)')
     .eq('booking_id', id)
     .eq('stripe_checkout_session_id', sessionId)
     .single()

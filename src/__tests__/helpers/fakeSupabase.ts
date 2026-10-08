@@ -172,7 +172,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
 
   private withJoins(row: Row): Row {
     const out: Row = { ...row }
-    const joinPattern = /(\w+)\s*\(/g
+    const joinPattern = /(\w+)(?:![\w]+)?\s*\(/g
     let match: RegExpExecArray | null
     while ((match = joinPattern.exec(this.columns)) !== null) {
       const joined = match[1]

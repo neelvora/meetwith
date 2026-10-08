@@ -35,7 +35,7 @@ export default async function PaidBookingPage({ params, searchParams }: PaidBook
     .from('payments')
     .select(`
       id,
-      bookings (
+      bookings!payments_booking_id_fkey (
         id, status, start_time, end_time, duration_minutes, attendee_name, attendee_email,
         attendee_timezone, location, event_types (name)
       )
