@@ -60,7 +60,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   private returning = false
   private wantSingle = false
   private wantMaybeSingle = false
-  private orderBy: { column: string; ascending: boolean } | null = null
+  private orderBy: { column: string; ascending: boolean }[] = []
   private limitTo: number | null = null
 
   constructor(private db: FakeSupabase, private table: string) {}
@@ -130,7 +130,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this
   }
   order(column: string, options?: { ascending?: boolean }) {
-    this.orderBy = { column, ascending: options?.ascending !== false }
+    this.orderBy.push({ column, ascending: options?.ascending !== false })
     return this
   }
   limit(count: number) {
@@ -226,13 +226,15 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
       this.db.tables[this.table] = keep
     } else {
       result = rows.filter((row) => this.matches(row))
-      if (this.orderBy) {
-        const { column, ascending } = this.orderBy
+      if (this.orderBy.length > 0) {
         result = [...result].sort((a, b) => {
-          const av = a[column] as string
-          const bv = b[column] as string
-          if (av === bv) return 0
-          return (av < bv ? -1 : 1) * (ascending ? 1 : -1)
+          for (const { column, ascending } of this.orderBy) {
+            const av = a[column] as string
+            const bv = b[column] as string
+            if (av === bv) continue
+            return (av < bv ? -1 : 1) * (ascending ? 1 : -1)
+          }
+          return 0
         })
       }
       if (this.limitTo !== null) result = result.slice(0, this.limitTo)
