@@ -141,4 +141,11 @@ export const RATE_LIMITS = {
   // Feedback, accepted submissions - the mail budget. Only requests that clear
   // every check count here, so a bot cannot spend a shared IP's real budget.
   feedback: { limit: 5, windowSec: 60 * 60 }, // 5 emails per hour per IP
+
+  // Inquiry, abuse ceiling - checked first so a steady trickle from one IP is
+  // capped across the hour, not just the minute
+  inquiryBurst: { limit: 20, windowSec: 60 * 60 }, // 20 requests per hour per IP
+
+  // Inquiry creation - same budget as a booking, each one mails the owner
+  inquiry: { limit: 10, windowSec: 60 }, // 10 inquiries per minute per IP
 } as const

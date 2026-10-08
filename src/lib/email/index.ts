@@ -5,7 +5,7 @@ if (!emailConfigured()) {
 }
 
 // From address - use your verified domain
-const FROM_EMAIL = 'MeetWith <bookings@meetwith.dev>'
+export const FROM_EMAIL = 'MeetWith <bookings@meetwith.dev>'
 
 interface BookingDetails {
   hostName: string
