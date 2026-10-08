@@ -108,6 +108,32 @@ describe('booking email templates', () => {
     expect(senderFor('Example Studio')).toContain('Example Studio <')
   })
 
+  it('writes the attendee confirmation as the business, with the paid and calendar lines only when they apply', async () => {
+    await sendAttendeeConfirmation({ ...booking, businessName: 'Example Studio' })
+    let html = lastHtml()
+    expect(html).toContain('Example Studio')
+    expect(html).toContain(`Hi ${ESCAPED},`)
+    expect(html).not.toContain(RAW)
+    expect(html).not.toContain('Paid:')
+    expect(html).not.toContain('calendar invitation')
+    expect(html).toContain('We will send the meeting details to this address before the time.')
+
+    await sendAttendeeConfirmation({ ...booking, paidCents: 25000, currency: 'usd', calendarInvite: true })
+    html = lastHtml()
+    expect(html).toContain('Paid: $250.00.')
+    expect(html).toContain('A calendar invitation is on its way to this address.')
+    expect(html).not.toContain('We will send the meeting details')
+  })
+
+  it('adds what the buyer gets and the delivery time when the service has them', async () => {
+    await sendAttendeeConfirmation({ ...booking, deliverable: 'A one page site', deliveryTime: 'Two weeks' })
+    expect(lastHtml()).toContain('What you get: A one page site. Delivery: Two weeks.')
+    await sendAttendeeConfirmation({ ...booking, deliverable: 'A one page site' })
+    expect(lastHtml()).toContain('What you get: A one page site.</p>')
+    await sendAttendeeConfirmation(booking)
+    expect(lastHtml()).not.toContain('What you get')
+  })
+
   it('escapes a meet link inside an href', async () => {
     await sendAttendeeConfirmation({ ...booking, meetLink: 'https://meet.example.com/a"onmouseover="x' })
     const html = lastHtml()

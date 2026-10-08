@@ -25,6 +25,8 @@ export interface ConfirmBooking {
   attendee_email: string
   attendee_timezone?: string | null
   notes?: string | null
+  payment_status?: string | null
+  intake_answers?: Array<{ question: string; answer: string }> | null
 }
 
 export interface ConfirmResult {
@@ -52,6 +54,36 @@ Manage this booking at https://www.meetwith.dev/dashboard
   `.trim()
 
   return { summary, description }
+}
+
+async function loadServiceDetails(db: SupabaseClient, eventTypeId?: string | null) {
+  if (!eventTypeId) return null
+  const { data, error } = await db
+    .from('event_types')
+    .select('deliverable, delivery_time')
+    .eq('id', eventTypeId)
+    .maybeSingle()
+  if (error) {
+    console.error('Error loading service details for the confirmation:', error)
+    return null
+  }
+  return data as { deliverable?: string | null; delivery_time?: string | null } | null
+}
+
+/** What the buyer paid, from the succeeded payment on the booking. */
+async function loadPaidAmount(db: SupabaseClient, bookingId: string) {
+  const { data, error } = await db
+    .from('payments')
+    .select('amount_cents, currency')
+    .eq('booking_id', bookingId)
+    .eq('status', 'succeeded')
+    .limit(1)
+  const row = (data as Array<{ amount_cents: number; currency: string | null }> | null)?.[0]
+  if (error || !row || typeof row.amount_cents !== 'number') {
+    if (error) console.error('Error loading the payment for the confirmation:', error)
+    return null
+  }
+  return { amountCents: row.amount_cents, currency: row.currency || 'usd' }
 }
 
 /**
@@ -164,6 +196,9 @@ export async function finalizeBooking(
   }
 
   const businessName = await loadBusinessName(db, host.id)
+  const service = await loadServiceDetails(db, eventTypeId)
+  const payment = booking.payment_status === 'succeeded' ? await loadPaidAmount(db, booking.id) : null
+
   const emailResult = await sendBookingEmails({
     businessName,
     hostName: displayName({ name: host.name, business_name: businessName }, 'Host'),
@@ -175,9 +210,16 @@ export async function finalizeBooking(
     endTime: new Date(booking.end_time),
     duration: booking.duration_minutes,
     timezone: host.timezone || 'America/Chicago',
+    attendeeTimezone: booking.attendee_timezone || null,
     meetLink,
     notes: booking.notes || undefined,
     bookingId: booking.id,
+    calendarInvite: Boolean(calendarEventId),
+    paidCents: payment?.amountCents ?? null,
+    currency: payment?.currency ?? null,
+    deliverable: service?.deliverable || null,
+    deliveryTime: service?.delivery_time || null,
+    intakeAnswers: booking.intake_answers || null,
   })
   reportEmailResult('booking confirmation', emailResult)
 

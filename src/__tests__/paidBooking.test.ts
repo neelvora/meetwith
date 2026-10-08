@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { FakeSupabase } from './helpers/fakeSupabase'
 
-const { db, createCheckoutSession, finalizeBooking } = vi.hoisted(() => ({
+const { db, createCheckoutSession, finalizeBooking, deliverEmail } = vi.hoisted(() => ({
   db: { current: null as unknown as import('./helpers/fakeSupabase').FakeSupabase },
   createCheckoutSession: vi.fn(),
   finalizeBooking: vi.fn(),
+  deliverEmail: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -42,6 +43,7 @@ vi.mock('@/lib/payments/stripe', () => ({
   expireCheckoutSession: vi.fn(),
 }))
 vi.mock('@/lib/booking/confirm', () => ({ finalizeBooking }))
+vi.mock('@/lib/email/transport', () => ({ deliverEmail, emailConfigured: () => true }))
 
 import { NextRequest } from 'next/server'
 import { POST } from '@/app/api/bookings/route'
@@ -89,6 +91,17 @@ describe('booking a free or paid event type', () => {
     createCheckoutSession.mockResolvedValue({ url: 'https://checkout.stripe.test/cs_test_1', sessionId: 'cs_test_1' })
     finalizeBooking.mockReset()
     finalizeBooking.mockResolvedValue({ externalStatus: 'not_applicable', warnings: [] })
+    deliverEmail.mockReset()
+    deliverEmail.mockResolvedValue({ error: null })
+  })
+
+  it('sends no email for a paid booking that is still waiting on payment', async () => {
+    const res = await post({ eventTypeId: PAID.id, ...slot(8) })
+    expect(res.status).toBe(200)
+    expect((await res.json()).paymentPending).toBe(true)
+    expect(db.current.rows('bookings')[0].status).toBe('pending')
+    expect(finalizeBooking).not.toHaveBeenCalled()
+    expect(deliverEmail).not.toHaveBeenCalled()
   })
 
   it('confirms a free event type on the spot with no Stripe call', async () => {
@@ -290,6 +303,31 @@ describe('a short link code on a booking request', () => {
 })
 
 describe('startPaidBooking directly', () => {
+  it('holds the time and reaches no email on the way to Checkout', async () => {
+    db.current = new FakeSupabase({ users: [HOST], event_types: [PAID] })
+    deliverEmail.mockReset()
+    finalizeBooking.mockReset()
+    createCheckoutSession.mockReset()
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.stripe.test/cs_test_9', sessionId: 'cs_test_9' })
+    const times = slot(9, 9)
+
+    const result = await startPaidBooking(db.current.asClient(), {
+      host: HOST,
+      eventType: PAID,
+      startTime: times.startTime,
+      endTime: times.endTime,
+      durationMinutes: 30,
+      attendeeName: 'Buyer',
+      attendeeEmail: 'buyer@example.com',
+      baseUrl: 'http://localhost:3000',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(db.current.rows('bookings')[0].status).toBe('pending')
+    expect(finalizeBooking).not.toHaveBeenCalled()
+    expect(deliverEmail).not.toHaveBeenCalled()
+  })
+
   it('reports a double booking as 409 and stores nothing', async () => {
     const times = slot(8, 9)
     db.current = new FakeSupabase({

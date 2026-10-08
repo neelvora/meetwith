@@ -346,7 +346,9 @@ export async function POST(request: NextRequest) {
         endTime: new Date(firstBooking.end_time),
         duration: firstDuration,
         timezone: hostTimezone,
+        attendeeTimezone,
         meetLink: firstBooking.meetLink || undefined,
+        calendarInvite: Boolean(firstBooking.external_event_id),
         bookingId: firstBooking.id,
         notes: `This is a recurring series with ${recurringSlots.length} meetings.\n\n${notes || ''}`,
       })
