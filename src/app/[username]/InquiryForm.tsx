@@ -172,7 +172,7 @@ export default function InquiryForm({ username, eventTypeId, intakeAnswers, onBa
         {(contactPreference === 'text' || contactPreference === 'phone') && (
           <div>
             <label htmlFor={`${ids}-phone`} className="block text-sm font-medium text-gray-300 mb-2">
-              Mobile number
+              {contactPreference === 'text' ? 'Mobile number' : 'Phone number'}
             </label>
             <div className="relative">
               <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />

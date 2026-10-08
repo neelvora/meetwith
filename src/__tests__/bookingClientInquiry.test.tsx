@@ -121,7 +121,8 @@ describe('BookingClient inquiry', () => {
     expect(screen.queryByLabelText('Mobile number')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Phone call' }))
-    expect(screen.getByLabelText('Mobile number')).toBeInTheDocument()
+    expect(screen.getByLabelText('Phone number')).toHaveAttribute('type', 'tel')
+    expect(screen.queryByLabelText('Mobile number')).toBeNull()
   })
 
   it('sends the answers and the suggested service, then echoes the channel back', async () => {
@@ -182,7 +183,7 @@ describe('BookingClient inquiry', () => {
     fireEvent.click(screen.getByRole('button', { name: LIST_LINK }))
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Pat' } })
     fireEvent.click(screen.getByRole('button', { name: 'Phone call' }))
-    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '5551234567' } })
+    fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '5551234567' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     await waitFor(() => expect(screen.getByText('Verification failed. Please try again.')).toBeInTheDocument())
