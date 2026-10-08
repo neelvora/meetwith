@@ -43,6 +43,7 @@ export default async function BookingsPage() {
       payment_status,
       location,
       notes,
+      intake_answers,
       created_at,
       follow_up_draft,
       external_event_id,
@@ -71,6 +72,11 @@ export default async function BookingsPage() {
       paymentStatus: b.payment_status as 'pending' | 'succeeded' | 'failed' | 'refunded' | 'expired' | null,
       location: b.location,
       notes: b.notes,
+      intakeAnswers: Array.isArray(b.intake_answers)
+        ? (b.intake_answers as Array<{ question?: unknown; answer?: unknown }>)
+            .filter(a => typeof a?.question === 'string' && typeof a?.answer === 'string')
+            .map(a => ({ question: a.question as string, answer: a.answer as string }))
+        : null,
       createdAt: b.created_at,
       followUpDraft: b.follow_up_draft,
       externalEventId: b.external_event_id,
