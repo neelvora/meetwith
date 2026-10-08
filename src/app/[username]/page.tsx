@@ -2,15 +2,27 @@ import { notFound } from 'next/navigation'
 import BookingClient from './BookingClient'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { loadIntakeQuestions } from '@/lib/intake/questions'
+import { isLinkCode } from '@/lib/links/code'
 
 interface BookingPageProps {
   params: Promise<{ username: string }>
-  searchParams: Promise<{ payment?: string }>
+  searchParams: Promise<{ payment?: string; ref?: string | string[]; service?: string | string[] }>
 }
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value
+}
+
+// Anything else in ref is dropped before it reaches the analytics events
+const REF_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
 export default async function BookingPage({ params, searchParams }: BookingPageProps) {
   const { username } = await params
-  const { payment } = await searchParams
+  const query = await searchParams
+  const payment = firstParam(query.payment)
+  const ref = firstParam(query.ref)?.trim()
+  const linkRef = ref && REF_PATTERN.test(ref) ? ref : undefined
+  const service = firstParam(query.service)?.trim() || undefined
   
   if (!supabaseAdmin) {
     // Fallback for when database is not configured
@@ -83,6 +95,9 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
       user={mappedUser}
       eventTypes={mappedEventTypes}
       intakeQuestions={intakeQuestions}
+      initialServiceSlug={service}
+      linkRef={linkRef}
+      linkCode={linkRef && isLinkCode(linkRef) ? linkRef : undefined}
       notice={payment === 'cancelled' ? 'Your time was released and nothing was charged. Pick a time again when you are ready.' : undefined}
     />
   )

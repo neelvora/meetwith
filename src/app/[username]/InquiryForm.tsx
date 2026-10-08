@@ -17,6 +17,7 @@ interface InquiryFormProps {
   username: string
   eventTypeId?: string | null
   intakeAnswers?: Array<{ question: string; answer: string }>
+  linkCode?: string
   onBack: () => void
   onSuccess: (inquiry: SentInquiry) => void
 }
@@ -27,7 +28,7 @@ const CHANNELS: Array<{ value: ContactPreference; label: string }> = [
   { value: 'phone', label: 'Phone call' },
 ]
 
-export default function InquiryForm({ username, eventTypeId, intakeAnswers, onBack, onSuccess }: InquiryFormProps) {
+export default function InquiryForm({ username, eventTypeId, intakeAnswers, linkCode, onBack, onSuccess }: InquiryFormProps) {
   const [name, setName] = useState('')
   const [contactPreference, setContactPreference] = useState<ContactPreference | null>(null)
   const [email, setEmail] = useState('')
@@ -71,6 +72,7 @@ export default function InquiryForm({ username, eventTypeId, intakeAnswers, onBa
           phone: sent.phone,
           message: message.trim() || undefined,
           intakeAnswers: intakeAnswers && intakeAnswers.length > 0 ? intakeAnswers : undefined,
+          linkCode: linkCode || undefined,
           'cf-turnstile-response': turnstileToken,
         }),
       })

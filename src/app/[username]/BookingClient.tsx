@@ -52,6 +52,12 @@ interface BookingClientProps {
   eventTypes: EventType[]
   intakeQuestions?: IntakeQuestion[]
   notice?: string
+  /** The service a short link opens, by slug. An unknown slug is ignored. */
+  initialServiceSlug?: string
+  /** The ref from the URL, sent with the page's analytics events. */
+  linkRef?: string
+  /** The same ref when it is shaped like a link code, sent with a booking or inquiry. */
+  linkCode?: string
 }
 
 type BookingStep = 'intake' | 'suggestion' | 'select-event' | 'select-time' | 'enter-details' | 'confirmed' | 'inquiry' | 'inquiry-sent'
@@ -72,10 +78,27 @@ function trackEvent(username: string, eventType: string, eventData?: Record<stri
   }).catch(() => {}) // Silently ignore errors
 }
 
-export default function BookingClient({ username, user, eventTypes, intakeQuestions = [], notice }: BookingClientProps) {
+export default function BookingClient({
+  username,
+  user,
+  eventTypes,
+  intakeQuestions = [],
+  notice,
+  initialServiceSlug,
+  linkRef,
+  linkCode,
+}: BookingClientProps) {
+  // A link to one service opens its times straight away; Back from there
+  // goes to the full list
+  const [linkedService] = useState<EventType | null>(() =>
+    !notice && initialServiceSlug ? eventTypes.find(et => et.slug === initialServiceSlug) ?? null : null
+  )
   // A visitor coming back from a cancelled payment already went through the
   // questions, so they land on the list where the notice is shown
-  const [step, setStep] = useState<BookingStep>(intakeQuestions.length > 0 && !notice ? 'intake' : 'select-event')
+  const [step, setStep] = useState<BookingStep>(
+    linkedService ? 'select-time' : intakeQuestions.length > 0 && !notice ? 'intake' : 'select-event'
+  )
+  const [ref] = useState(linkRef)
   const [questionIndex, setQuestionIndex] = useState(0)
   const [chosen, setChosen] = useState<ChosenOption[]>([])
   const [suggestion, setSuggestion] = useState<ServiceSuggestion<EventType> | null>(null)
@@ -84,7 +107,7 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
   const [inquiryFrom, setInquiryFrom] = useState<'select-event' | 'suggestion'>('select-event')
   const [sentInquiry, setSentInquiry] = useState<SentInquiry | null>(null)
   const hasTrackedIntake = useRef(false)
-  const [selectedEventType, setSelectedEventType] = useState<EventType | null>(null)
+  const [selectedEventType, setSelectedEventType] = useState<EventType | null>(linkedService)
   const [selectedSlot, setSelectedSlot] = useState<SelectedSlot | null>(null)
   const [bookingId, setBookingId] = useState<string | null>(null)
   const [meetLink, setMeetLink] = useState<string | null>(null)
@@ -103,9 +126,9 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
   useEffect(() => {
     if (!hasTrackedPageView.current) {
       hasTrackedPageView.current = true
-      trackEvent(username, 'page_view', { eventTypesCount: eventTypes.length })
+      trackEvent(username, 'page_view', { eventTypesCount: eventTypes.length, ...(ref ? { ref } : {}) })
     }
-  }, [username, eventTypes.length])
+  }, [username, eventTypes.length, ref])
 
   function handleSelectEventType(eventType: EventType, from: 'select-event' | 'suggestion' = 'select-event') {
     setSelectedEventType(eventType)
@@ -116,7 +139,7 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
   function handleChooseOption(option: IntakeQuestion['options'][number]) {
     if (!hasTrackedIntake.current) {
       hasTrackedIntake.current = true
-      trackEvent(username, 'intake_started', { questionCount: intakeQuestions.length })
+      trackEvent(username, 'intake_started', { questionCount: intakeQuestions.length, ...(ref ? { ref } : {}) })
     }
 
     const answers = [...chosen.slice(0, questionIndex), option]
@@ -363,6 +386,7 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
             username={username}
             eventTypeId={suggestion?.eventType.id ?? null}
             intakeAnswers={intakeAnswers}
+            linkCode={linkCode}
             onBack={() => setStep(inquiryFrom)}
             onSuccess={handleInquirySent}
           />
@@ -404,6 +428,7 @@ export default function BookingClient({ username, user, eventTypes, intakeQuesti
             selectedSlot={selectedSlot}
             hostName={user.name}
             intakeAnswers={intakeAnswers}
+            linkCode={linkCode}
             onBack={handleBack}
             onSuccess={handleBookingSuccess}
           />
