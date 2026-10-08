@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import Image from 'next/image'
 import { ArrowLeft, CheckCircle, Globe } from 'lucide-react'
 import { Card, CardContent, Button } from '@/components/ui'
 import { describeServicePrice } from '@/lib/payments/price'
@@ -46,7 +47,11 @@ export interface IntakeQuestion {
 interface BookingClientProps {
   username: string
   user: {
+    /** The business name when set, else the owner's name */
     name: string
+    businessName?: string | null
+    username?: string
+    image?: string | null
     welcomeMessage: string
   }
   eventTypes: EventType[]
@@ -237,8 +242,19 @@ export default function BookingClient({
       <div className="max-w-xl mx-auto px-4 py-6 sm:py-16">
         {/* Profile Header - always visible */}
         <div className="text-center mb-6 sm:mb-8">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 mx-auto mb-3 sm:mb-4 flex items-center justify-center text-xl sm:text-2xl font-bold text-white">
-            {user.name.charAt(0)}
+          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 mx-auto mb-3 sm:mb-4 flex items-center justify-center text-xl sm:text-2xl font-bold text-white overflow-hidden">
+            {user.image ? (
+              <Image
+                src={user.image}
+                alt={user.name}
+                width={80}
+                height={80}
+                unoptimized
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              user.name.charAt(0)
+            )}
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">{user.name}</h1>
           {step === 'select-event' && (
@@ -384,6 +400,7 @@ export default function BookingClient({
         {step === 'inquiry' && (
           <InquiryForm
             username={username}
+            hostName={user.name}
             eventTypeId={suggestion?.eventType.id ?? null}
             intakeAnswers={intakeAnswers}
             linkCode={linkCode}

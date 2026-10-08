@@ -3,6 +3,7 @@ import BookingClient from './BookingClient'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { loadIntakeQuestions } from '@/lib/intake/questions'
 import { isLinkCode } from '@/lib/links/code'
+import { displayName, loadBusinessName } from '@/lib/branding'
 
 interface BookingPageProps {
   params: Promise<{ username: string }>
@@ -82,8 +83,11 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
       })),
     }))
 
+  const businessName = await loadBusinessName(supabaseAdmin, user.id)
+
   const mappedUser = {
-    name: user.name || username,
+    name: displayName({ name: user.name, business_name: businessName }, username),
+    businessName,
     username: user.username || username,
     image: user.image,
     welcomeMessage: user.welcome_message || 'Welcome! Please select a meeting type below to schedule a time with me.',

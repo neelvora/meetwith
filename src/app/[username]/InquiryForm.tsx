@@ -15,6 +15,7 @@ export interface SentInquiry {
 
 interface InquiryFormProps {
   username: string
+  hostName: string
   eventTypeId?: string | null
   intakeAnswers?: Array<{ question: string; answer: string }>
   linkCode?: string
@@ -28,7 +29,7 @@ const CHANNELS: Array<{ value: ContactPreference; label: string }> = [
   { value: 'phone', label: 'Phone call' },
 ]
 
-export default function InquiryForm({ username, eventTypeId, intakeAnswers, linkCode, onBack, onSuccess }: InquiryFormProps) {
+export default function InquiryForm({ username, hostName, eventTypeId, intakeAnswers, linkCode, onBack, onSuccess }: InquiryFormProps) {
   const [name, setName] = useState('')
   const [contactPreference, setContactPreference] = useState<ContactPreference | null>(null)
   const [email, setEmail] = useState('')
@@ -106,7 +107,7 @@ export default function InquiryForm({ username, eventTypeId, intakeAnswers, link
         </button>
         <div>
           <h2 className="text-xl font-semibold text-white">Tell us how to reach you</h2>
-          <p className="text-sm text-gray-400">No time slot needed. Leave your details and we will get in touch.</p>
+          <p className="text-sm text-gray-400">No time slot needed. Leave your details and {hostName} will get in touch.</p>
         </div>
       </div>
 

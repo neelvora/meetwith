@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { paidBookingState } from '@/app/api/bookings/[id]/payment-status/route'
 import PaidBookingStatus from './PaidBookingStatus'
+import { displayName, loadBusinessName } from '@/lib/branding'
 
 interface PaidBookingPageProps {
   params: Promise<{ username: string; bookingId: string }>
@@ -62,10 +63,12 @@ export default async function PaidBookingPage({ params, searchParams }: PaidBook
     notFound()
   }
 
+  const businessName = await loadBusinessName(supabaseAdmin, user.id)
+
   return (
     <PaidBookingStatus
       username={username}
-      hostName={user.name || username}
+      hostName={displayName({ name: user.name, business_name: businessName }, username)}
       bookingId={booking.id}
       sessionId={session}
       initialState={paidBookingState(booking)}
