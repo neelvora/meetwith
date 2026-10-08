@@ -130,6 +130,20 @@ describe('POST /api/inquiries', () => {
     expect(deliverEmail.mock.calls[0][0].to).toBe('owner@example.com')
   })
 
+  it('mails only the owner for a phone call inquiry with no email address', async () => {
+    await post({ contactPreference: 'phone', phone: '(555) 123-4567' })
+    expect(deliverEmail).toHaveBeenCalledTimes(1)
+    expect(deliverEmail.mock.calls[0][0].to).toBe('owner@example.com')
+  })
+
+  it('mails the owner and the visitor for a phone call inquiry that also gave an email', async () => {
+    await post({ contactPreference: 'phone', phone: '(555) 123-4567', email: 'pat@example.com' })
+    expect(deliverEmail).toHaveBeenCalledTimes(2)
+    expect(deliverEmail.mock.calls.map(([m]) => m.to)).toEqual(['owner@example.com', 'pat@example.com'])
+    const html = deliverEmail.mock.calls[1][0].html as string
+    expect(html).toContain('We will reach out by phone at (555) 123-4567 within one business day.')
+  })
+
   it('mails the owner and the visitor for a text inquiry that also gave an email', async () => {
     await post({ contactPreference: 'text', phone: '+1 555 123 4567', email: 'pat@example.com' })
     expect(deliverEmail).toHaveBeenCalledTimes(2)
