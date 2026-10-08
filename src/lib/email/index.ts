@@ -1,4 +1,5 @@
 import { deliverEmail, emailConfigured } from './transport'
+import { escapeHtml } from '@/lib/spamGuard'
 
 if (!emailConfigured()) {
   console.warn('RESEND_API_KEY not set - email features disabled')
@@ -79,7 +80,7 @@ export async function sendAttendeeConfirmation(details: BookingDetails): Promise
                   <!-- Main Content -->
                   <div style="background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px;">
                     <h2 style="margin: 0 0 24px 0; font-size: 20px; color: #ffffff; text-align: center;">
-                      ${details.eventName}
+                      ${escapeHtml(details.eventName)}
                     </h2>
                     
                     <div style="background: rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 20px; margin-bottom: 24px;">
@@ -105,7 +106,7 @@ export async function sendAttendeeConfirmation(details: BookingDetails): Promise
                             <span style="color: #9ca3af; font-size: 14px;">👤 With</span>
                           </td>
                           <td style="padding: 8px 0; text-align: right;">
-                            <span style="color: #ffffff; font-size: 14px;">${details.hostName}</span>
+                            <span style="color: #ffffff; font-size: 14px;">${escapeHtml(details.hostName)}</span>
                           </td>
                         </tr>
                       </table>
@@ -114,7 +115,7 @@ export async function sendAttendeeConfirmation(details: BookingDetails): Promise
                     ${details.meetLink ? `
                     <!-- Join Meeting Button -->
                     <div style="text-align: center; margin-bottom: 24px;">
-                      <a href="${details.meetLink}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; border-radius: 12px;">
+                      <a href="${escapeHtml(details.meetLink)}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; border-radius: 12px;">
                         Join Google Meet →
                       </a>
                     </div>
@@ -123,7 +124,7 @@ export async function sendAttendeeConfirmation(details: BookingDetails): Promise
                     ${details.notes ? `
                     <div style="background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.2); border-radius: 8px; padding: 16px; margin-bottom: 16px;">
                       <p style="margin: 0 0 4px 0; color: #a78bfa; font-size: 12px; font-weight: 600; text-transform: uppercase;">Notes</p>
-                      <p style="margin: 0; color: #d1d5db; font-size: 14px;">${details.notes}</p>
+                      <p style="margin: 0; color: #d1d5db; font-size: 14px;">${escapeHtml(details.notes)}</p>
                     </div>
                     ` : ''}
                   </div>
@@ -131,7 +132,7 @@ export async function sendAttendeeConfirmation(details: BookingDetails): Promise
                   <!-- Footer -->
                   <div style="text-align: center; margin-top: 32px;">
                     <p style="color: #6b7280; font-size: 12px; margin: 0;">
-                      Need to reschedule? <a href="mailto:${details.hostEmail}" style="color: #8b5cf6;">Contact ${details.hostName}</a>
+                      Need to reschedule? <a href="mailto:${escapeHtml(details.hostEmail)}" style="color: #8b5cf6;">Contact ${escapeHtml(details.hostName)}</a>
                     </p>
                     <p style="color: #4b5563; font-size: 11px; margin: 16px 0 0 0;">
                       Powered by <a href="https://meetwith.dev" style="color: #8b5cf6; text-decoration: none;">MeetWith</a>
@@ -200,10 +201,10 @@ export async function sendHostNotification(details: BookingDetails): Promise<boo
                   <!-- Main Content -->
                   <div style="background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px;">
                     <h2 style="margin: 0 0 8px 0; font-size: 20px; color: #ffffff; text-align: center;">
-                      ${details.attendeeName}
+                      ${escapeHtml(details.attendeeName)}
                     </h2>
                     <p style="margin: 0 0 24px 0; color: #9ca3af; font-size: 14px; text-align: center;">
-                      booked ${details.eventName}
+                      booked ${escapeHtml(details.eventName)}
                     </p>
                     
                     <div style="background: rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 20px; margin-bottom: 24px;">
@@ -229,7 +230,7 @@ export async function sendHostNotification(details: BookingDetails): Promise<boo
                             <span style="color: #9ca3af; font-size: 14px;">📧 Attendee</span>
                           </td>
                           <td style="padding: 8px 0; text-align: right;">
-                            <a href="mailto:${details.attendeeEmail}" style="color: #8b5cf6; font-size: 14px; text-decoration: none;">${details.attendeeEmail}</a>
+                            <a href="mailto:${escapeHtml(details.attendeeEmail)}" style="color: #8b5cf6; font-size: 14px; text-decoration: none;">${escapeHtml(details.attendeeEmail)}</a>
                           </td>
                         </tr>
                       </table>
@@ -238,7 +239,7 @@ export async function sendHostNotification(details: BookingDetails): Promise<boo
                     ${details.meetLink ? `
                     <!-- Join Meeting Button -->
                     <div style="text-align: center; margin-bottom: 24px;">
-                      <a href="${details.meetLink}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; border-radius: 12px;">
+                      <a href="${escapeHtml(details.meetLink)}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; border-radius: 12px;">
                         Join Google Meet →
                       </a>
                     </div>
@@ -246,8 +247,8 @@ export async function sendHostNotification(details: BookingDetails): Promise<boo
                     
                     ${details.notes ? `
                     <div style="background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.2); border-radius: 8px; padding: 16px; margin-bottom: 16px;">
-                      <p style="margin: 0 0 4px 0; color: #a78bfa; font-size: 12px; font-weight: 600; text-transform: uppercase;">Notes from ${details.attendeeName}</p>
-                      <p style="margin: 0; color: #d1d5db; font-size: 14px;">${details.notes}</p>
+                      <p style="margin: 0 0 4px 0; color: #a78bfa; font-size: 12px; font-weight: 600; text-transform: uppercase;">Notes from ${escapeHtml(details.attendeeName)}</p>
+                      <p style="margin: 0; color: #d1d5db; font-size: 14px;">${escapeHtml(details.notes)}</p>
                     </div>
                     ` : ''}
                     
@@ -350,17 +351,17 @@ export async function sendCancellationToAttendee(details: CancellationDetails): 
                   
                   <div style="background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px;">
                     <h2 style="margin: 0 0 24px 0; font-size: 20px; color: #ffffff; text-align: center;">
-                      ${details.eventName}
+                      ${escapeHtml(details.eventName)}
                     </h2>
                     
                     <p style="color: #9ca3af; font-size: 14px; text-align: center; margin-bottom: 24px;">
-                      Your meeting with ${details.hostName} on ${formatDateTime(details.startTime, details.timezone)} has been cancelled${details.cancelledBy === 'host' ? ' by the host' : ''}.
+                      Your meeting with ${escapeHtml(details.hostName)} on ${formatDateTime(details.startTime, details.timezone)} has been cancelled${details.cancelledBy === 'host' ? ' by the host' : ''}.
                     </p>
                     
                     ${details.reason ? `
                     <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 8px; padding: 16px; margin-bottom: 16px;">
                       <p style="margin: 0 0 4px 0; color: #f87171; font-size: 12px; font-weight: 600; text-transform: uppercase;">Reason</p>
-                      <p style="margin: 0; color: #d1d5db; font-size: 14px;">${details.reason}</p>
+                      <p style="margin: 0; color: #d1d5db; font-size: 14px;">${escapeHtml(details.reason)}</p>
                     </div>
                     ` : ''}
                   </div>
@@ -427,10 +428,10 @@ export async function sendCancellationToHost(details: CancellationDetails): Prom
                   
                   <div style="background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px;">
                     <h2 style="margin: 0 0 8px 0; font-size: 20px; color: #ffffff; text-align: center;">
-                      ${details.attendeeName}
+                      ${escapeHtml(details.attendeeName)}
                     </h2>
                     <p style="margin: 0 0 24px 0; color: #9ca3af; font-size: 14px; text-align: center;">
-                      cancelled their ${details.eventName}
+                      cancelled their ${escapeHtml(details.eventName)}
                     </p>
                     
                     <div style="background: rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 20px;">
@@ -448,7 +449,7 @@ export async function sendCancellationToHost(details: CancellationDetails): Prom
                             <span style="color: #9ca3af; font-size: 14px;">📧 Contact</span>
                           </td>
                           <td style="padding: 8px 0; text-align: right;">
-                            <a href="mailto:${details.attendeeEmail}" style="color: #8b5cf6; font-size: 14px; text-decoration: none;">${details.attendeeEmail}</a>
+                            <a href="mailto:${escapeHtml(details.attendeeEmail)}" style="color: #8b5cf6; font-size: 14px; text-decoration: none;">${escapeHtml(details.attendeeEmail)}</a>
                           </td>
                         </tr>
                       </table>
@@ -457,7 +458,7 @@ export async function sendCancellationToHost(details: CancellationDetails): Prom
                     ${details.reason ? `
                     <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 8px; padding: 16px; margin-top: 16px;">
                       <p style="margin: 0 0 4px 0; color: #f87171; font-size: 12px; font-weight: 600; text-transform: uppercase;">Reason</p>
-                      <p style="margin: 0; color: #d1d5db; font-size: 14px;">${details.reason}</p>
+                      <p style="margin: 0; color: #d1d5db; font-size: 14px;">${escapeHtml(details.reason)}</p>
                     </div>
                     ` : ''}
                   </div>
@@ -557,7 +558,7 @@ export async function sendReminderEmail(details: ReminderDetails): Promise<boole
                   <!-- Main Content -->
                   <div style="background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px;">
                     <h2 style="margin: 0 0 8px 0; font-size: 20px; color: #ffffff; text-align: center;">
-                      ${details.eventName}
+                      ${escapeHtml(details.eventName)}
                     </h2>
                     <p style="margin: 0 0 24px 0; color: #fbbf24; font-size: 16px; text-align: center; font-weight: 600;">
                       Starting ${reminderText}!
@@ -586,7 +587,7 @@ export async function sendReminderEmail(details: ReminderDetails): Promise<boole
                             <span style="color: #9ca3af; font-size: 14px;">👤 With</span>
                           </td>
                           <td style="padding: 8px 0; text-align: right;">
-                            <span style="color: #ffffff; font-size: 14px;">${details.hostName}</span>
+                            <span style="color: #ffffff; font-size: 14px;">${escapeHtml(details.hostName)}</span>
                           </td>
                         </tr>
                       </table>
@@ -595,7 +596,7 @@ export async function sendReminderEmail(details: ReminderDetails): Promise<boole
                     ${details.meetLink ? `
                     <!-- Join Meeting Button -->
                     <div style="text-align: center;">
-                      <a href="${details.meetLink}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; border-radius: 12px;">
+                      <a href="${escapeHtml(details.meetLink)}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; border-radius: 12px;">
                         Join Google Meet →
                       </a>
                     </div>
@@ -690,7 +691,7 @@ export async function sendRescheduleToAttendee(details: RescheduleDetails): Prom
                   <!-- Main Content -->
                   <div style="background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px;">
                     <h2 style="margin: 0 0 24px 0; font-size: 20px; color: #ffffff; text-align: center;">
-                      ${details.eventName}
+                      ${escapeHtml(details.eventName)}
                     </h2>
                     
                     <!-- Old Time (crossed out) -->
@@ -717,7 +718,7 @@ export async function sendRescheduleToAttendee(details: RescheduleDetails): Prom
                             <span style="color: #9ca3af; font-size: 14px;">👤 With</span>
                           </td>
                           <td style="padding: 8px 0; text-align: right;">
-                            <span style="color: #ffffff; font-size: 14px; font-weight: 500;">${details.hostName}</span>
+                            <span style="color: #ffffff; font-size: 14px; font-weight: 500;">${escapeHtml(details.hostName)}</span>
                           </td>
                         </tr>
                         <tr>
@@ -734,7 +735,7 @@ export async function sendRescheduleToAttendee(details: RescheduleDetails): Prom
                     ${details.meetLink ? `
                     <!-- Join Meeting Button -->
                     <div style="text-align: center;">
-                      <a href="${details.meetLink}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; border-radius: 12px;">
+                      <a href="${escapeHtml(details.meetLink)}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; border-radius: 12px;">
                         Join Google Meet →
                       </a>
                     </div>
@@ -813,10 +814,10 @@ export async function sendRescheduleToHost(details: RescheduleDetails): Promise<
                   <!-- Main Content -->
                   <div style="background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px;">
                     <h2 style="margin: 0 0 8px 0; font-size: 20px; color: #ffffff; text-align: center;">
-                      ${details.eventName}
+                      ${escapeHtml(details.eventName)}
                     </h2>
                     <p style="margin: 0 0 24px 0; color: #9ca3af; font-size: 14px; text-align: center;">
-                      ${details.attendeeName} has rescheduled this meeting
+                      ${escapeHtml(details.attendeeName)} has rescheduled this meeting
                     </p>
                     
                     <!-- Old Time (crossed out) -->
@@ -843,7 +844,7 @@ export async function sendRescheduleToHost(details: RescheduleDetails): Promise<
                             <span style="color: #9ca3af; font-size: 14px;">👤 Guest</span>
                           </td>
                           <td style="padding: 8px 0; text-align: right;">
-                            <span style="color: #ffffff; font-size: 14px; font-weight: 500;">${details.attendeeName}</span>
+                            <span style="color: #ffffff; font-size: 14px; font-weight: 500;">${escapeHtml(details.attendeeName)}</span>
                           </td>
                         </tr>
                         <tr>
@@ -851,7 +852,7 @@ export async function sendRescheduleToHost(details: RescheduleDetails): Promise<
                             <span style="color: #9ca3af; font-size: 14px;">✉️ Email</span>
                           </td>
                           <td style="padding: 8px 0; text-align: right;">
-                            <a href="mailto:${details.attendeeEmail}" style="color: #8b5cf6; font-size: 14px; text-decoration: none;">${details.attendeeEmail}</a>
+                            <a href="mailto:${escapeHtml(details.attendeeEmail)}" style="color: #8b5cf6; font-size: 14px; text-decoration: none;">${escapeHtml(details.attendeeEmail)}</a>
                           </td>
                         </tr>
                       </table>
