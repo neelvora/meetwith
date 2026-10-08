@@ -28,18 +28,22 @@ export async function GET(
 
   const { data: payment } = await supabaseAdmin
     .from('payments')
-    .select('id, status, bookings!payments_booking_id_fkey (id, status, payment_status, location)')
+    .select('id, status, bookings!payments_booking_id_fkey (id, status, payment_status, location, external_event_id)')
     .eq('booking_id', id)
     .eq('stripe_checkout_session_id', sessionId)
     .single()
 
-  const booking = (payment?.bookings as unknown as { id: string; status: string; payment_status: string | null; location: string | null } | null) || null
+  const booking = (payment?.bookings as unknown as { id: string; status: string; payment_status: string | null; location: string | null; external_event_id?: string | null } | null) || null
 
   if (!payment || !booking) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
-  return NextResponse.json({ state: paidBookingState(booking), meetLink: booking.location || null })
+  return NextResponse.json({
+    state: paidBookingState(booking),
+    meetLink: booking.location || null,
+    calendarInvite: Boolean(booking.external_event_id),
+  })
 }
 
 export function paidBookingState(booking: { status: string }): PaidBookingState {

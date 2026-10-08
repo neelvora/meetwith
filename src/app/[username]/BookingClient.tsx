@@ -116,6 +116,7 @@ export default function BookingClient({
   const [selectedSlot, setSelectedSlot] = useState<SelectedSlot | null>(null)
   const [bookingId, setBookingId] = useState<string | null>(null)
   const [meetLink, setMeetLink] = useState<string | null>(null)
+  const [calendarInvite, setCalendarInvite] = useState(false)
   const [attendeeInfo, setAttendeeInfo] = useState({ name: '', email: '' })
   const hasTrackedPageView = useRef(false)
   const [displayTimezone, setDisplayTimezone] = useState(() => {
@@ -218,8 +219,9 @@ export default function BookingClient({
     setStep('enter-details')
   }
 
-  function handleBookingSuccess(booking: { id: string; meetLink?: string; attendeeName: string; attendeeEmail: string }) {
+  function handleBookingSuccess(booking: { id: string; meetLink?: string; calendarInvite: boolean; attendeeName: string; attendeeEmail: string }) {
     setBookingId(booking.id)
+    setCalendarInvite(booking.calendarInvite)
     if (booking.meetLink) {
       setMeetLink(booking.meetLink)
     }
@@ -460,6 +462,7 @@ export default function BookingClient({
             attendeeName={attendeeInfo.name}
             attendeeEmail={attendeeInfo.email}
             hostName={user.name}
+            calendarInvite={calendarInvite}
           />
         )}
 

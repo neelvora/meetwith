@@ -20,6 +20,8 @@ interface BookingConfirmationProps {
   attendeeName: string
   attendeeEmail: string
   hostName: string
+  /** True only when a calendar event exists for this booking */
+  calendarInvite: boolean
 }
 
 export default function BookingConfirmation({
@@ -28,6 +30,7 @@ export default function BookingConfirmation({
   selectedSlot,
   attendeeEmail,
   hostName,
+  calendarInvite,
 }: BookingConfirmationProps) {
   const displayTimezone = selectedSlot.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -88,7 +91,8 @@ export default function BookingConfirmation({
       <div>
         <h2 className="text-2xl font-bold text-white mb-2">You&apos;re booked!</h2>
         <p className="text-gray-400">
-          A calendar invitation has been sent to <span className="text-white">{attendeeEmail}</span>
+          {calendarInvite ? 'A calendar invitation has been sent to ' : 'A confirmation email has been sent to '}
+          <span className="text-white">{attendeeEmail}</span>
         </p>
       </div>
 
@@ -109,21 +113,23 @@ export default function BookingConfirmation({
               <Clock className="w-5 h-5 text-violet-400" />
               {eventType.duration} minutes
             </div>
-            <div className="flex items-center gap-3 text-gray-300">
-              <Video className="w-5 h-5 text-violet-400" />
-              {booking.meetLink ? (
-                <a 
-                  href={booking.meetLink} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
-                >
-                  Join Google Meet
-                </a>
-              ) : (
-                'Google Meet (link in calendar invite)'
-              )}
-            </div>
+            {(booking.meetLink || calendarInvite) && (
+              <div className="flex items-center gap-3 text-gray-300">
+                <Video className="w-5 h-5 text-violet-400" />
+                {booking.meetLink ? (
+                  <a 
+                    href={booking.meetLink} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
+                  >
+                    Join Google Meet
+                  </a>
+                ) : (
+                  'Google Meet (link in calendar invite)'
+                )}
+              </div>
+            )}
             <div className="flex items-center gap-3 text-gray-300">
               <Mail className="w-5 h-5 text-violet-400" />
               Confirmation sent to {attendeeEmail}
@@ -169,10 +175,7 @@ export default function BookingConfirmation({
         </a>
 
         <p className="text-sm text-gray-500">
-          Need to make changes?{' '}
-          <a href={`mailto:${hostName.toLowerCase().replace(' ', '')}@gmail.com`} className="text-violet-400 hover:text-violet-300">
-            Contact {hostName}
-          </a>
+          Need to make changes? Reply to your confirmation email.
         </p>
       </div>
 

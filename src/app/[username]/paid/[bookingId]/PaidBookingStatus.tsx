@@ -17,6 +17,7 @@ interface PaidBookingStatusProps {
   sessionId: string
   initialState: PaidBookingState
   initialMeetLink: string | null
+  initialCalendarInvite: boolean
   eventType: { name: string; duration: number }
   selectedSlot: { start: string; end: string; timezone?: string }
   attendeeName: string
@@ -30,6 +31,7 @@ export default function PaidBookingStatus({
   sessionId,
   initialState,
   initialMeetLink,
+  initialCalendarInvite,
   eventType,
   selectedSlot,
   attendeeName,
@@ -37,6 +39,7 @@ export default function PaidBookingStatus({
 }: PaidBookingStatusProps) {
   const [state, setState] = useState<PaidBookingState>(initialState)
   const [meetLink, setMeetLink] = useState<string | null>(initialMeetLink)
+  const [calendarInvite, setCalendarInvite] = useState(initialCalendarInvite)
   const [waitedTooLong, setWaitedTooLong] = useState(false)
 
   // The webhook usually lands within a few seconds of the redirect. Until it
@@ -60,6 +63,7 @@ export default function PaidBookingStatus({
         if (data.state && data.state !== 'pending') {
           setState(data.state)
           if (data.meetLink) setMeetLink(data.meetLink)
+          if (data.calendarInvite) setCalendarInvite(true)
           clearInterval(timer)
         }
       } catch {
@@ -84,6 +88,7 @@ export default function PaidBookingStatus({
             attendeeName={attendeeName}
             attendeeEmail={attendeeEmail}
             hostName={hostName}
+            calendarInvite={calendarInvite}
           />
         )}
 

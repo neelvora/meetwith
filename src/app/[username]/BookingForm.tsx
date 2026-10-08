@@ -26,7 +26,7 @@ interface BookingFormProps {
   intakeAnswers?: Array<{ question: string; answer: string }>
   linkCode?: string
   onBack: () => void
-  onSuccess: (booking: { id: string; meetLink?: string; attendeeName: string; attendeeEmail: string }) => void
+  onSuccess: (booking: { id: string; meetLink?: string; calendarInvite: boolean; attendeeName: string; attendeeEmail: string }) => void
 }
 
 export default function BookingForm({
@@ -84,7 +84,13 @@ export default function BookingForm({
         return
       }
 
-      onSuccess({ id: data.bookingId, meetLink: data.meetLink, attendeeName: name, attendeeEmail: email })
+      onSuccess({
+        id: data.bookingId,
+        meetLink: data.meetLink,
+        calendarInvite: Boolean(data.calendarEventId),
+        attendeeName: name,
+        attendeeEmail: email,
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
       // The token was spent by the rejected attempt; a retry needs a fresh one

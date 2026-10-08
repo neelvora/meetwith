@@ -29,7 +29,7 @@ describe('payment status for the page the buyer lands on', () => {
     db.current = new FakeSupabase({
       bookings: [
         { id: 'bk-1', user_id: 'host', status: 'pending', payment_status: 'pending', payment_id: 'pay-1', location: null },
-        { id: 'bk-2', user_id: 'host', status: 'confirmed', payment_status: 'succeeded', payment_id: 'pay-2', location: 'https://meet.google.com/abc' },
+        { id: 'bk-2', user_id: 'host', status: 'confirmed', payment_status: 'succeeded', payment_id: 'pay-2', location: 'https://meet.google.com/abc', external_event_id: 'evt-2' },
       ],
       payments: [
         { id: 'pay-1', user_id: 'host', booking_id: 'bk-1', status: 'pending', stripe_checkout_session_id: 'cs_test_1' },
@@ -53,13 +53,13 @@ describe('payment status for the page the buyer lands on', () => {
   it('reports a pending booking while the webhook has not arrived', async () => {
     const res = await get('bk-1', 'cs_test_1')
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ state: 'pending', meetLink: null })
+    expect(await res.json()).toEqual({ state: 'pending', meetLink: null, calendarInvite: false })
   })
 
   it('reports confirmed with the meet link once the webhook landed', async () => {
     const res = await get('bk-2', 'cs_test_2')
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ state: 'confirmed', meetLink: 'https://meet.google.com/abc' })
+    expect(await res.json()).toEqual({ state: 'confirmed', meetLink: 'https://meet.google.com/abc', calendarInvite: true })
   })
 
   it('answers 404 without the matching Checkout session id', async () => {
