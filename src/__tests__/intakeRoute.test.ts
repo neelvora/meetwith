@@ -184,6 +184,26 @@ describe('intake questions API', () => {
     expect(list.questions.map((q: { prompt: string }) => q.prompt)).toEqual(['Second', 'First'])
   })
 
+  it.each([
+    ['a missing list', {}],
+    ['an empty entry', { order: [null] }],
+    ['an entry without an id', { order: [{ sort_index: 0 }] }],
+    ['a sort index that is not a whole number', { order: [{ id: 'q', sort_index: 'first' }] }],
+    ['a negative sort index', { order: [{ id: 'q', sort_index: -1 }] }],
+  ])('rejects a reorder with %s', async (_label, body) => {
+    const res = await PATCH(request('PATCH', body))
+    expect(res.status).toBe(400)
+  })
+
+  it('reports a reorder that the database refuses', async () => {
+    await POST(request('POST', { prompt: 'First' }))
+    const [first] = db.current.rows('intake_questions')
+    db.current.failNext('intake_questions', 'update')
+
+    const res = await PATCH(request('PATCH', { order: [{ id: first.id, sort_index: 1 }] }))
+    expect(res.status).toBe(500)
+  })
+
   it('turns away a caller who is not signed in', async () => {
     getServerSession.mockResolvedValue(null)
 

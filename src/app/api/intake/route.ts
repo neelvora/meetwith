@@ -93,11 +93,20 @@ export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const order = body?.order
 
-  if (!order || !Array.isArray(order)) {
+  const valid =
+    Array.isArray(order) &&
+    order.every(
+      (item: unknown) =>
+        !!item &&
+        typeof (item as { id?: unknown }).id === 'string' &&
+        Number.isInteger((item as { sort_index?: unknown }).sort_index) &&
+        ((item as { sort_index: number }).sort_index >= 0)
+    )
+  if (!valid) {
     return NextResponse.json({ error: 'Invalid order data' }, { status: 400 })
   }
 
-  const updates = order.map(({ id, sort_index }: { id: string; sort_index: number }) =>
+  const updates = (order as { id: string; sort_index: number }[]).map(({ id, sort_index }) =>
     supabaseAdmin!
       .from('intake_questions')
       .update({ sort_index })
@@ -106,7 +115,9 @@ export async function PATCH(request: NextRequest) {
   )
 
   try {
-    await Promise.all(updates)
+    const results = await Promise.all(updates)
+    const failed = results.find((result) => result.error)
+    if (failed) throw failed.error
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Error updating intake question order:', error)
