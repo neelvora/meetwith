@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
+import { loadBusinessName, MAX_BUSINESS_NAME_LENGTH } from '@/lib/branding'
 
 export async function GET() {
   const session = await getServerSession(authOptions)
@@ -14,6 +15,7 @@ export async function GET() {
     return NextResponse.json({ 
       settings: {
         username: session.user.email?.split('@')[0],
+        business_name: null,
         brand_color: 'violet',
         welcome_message: 'Welcome! Please select a time that works for you.',
         notifications: {
@@ -33,9 +35,12 @@ export async function GET() {
     .eq('id', session.user.id)
     .single()
 
+  const businessName = await loadBusinessName(supabaseAdmin, session.user.id)
+
   return NextResponse.json({
     settings: {
       username: user?.username || session.user.email?.split('@')[0],
+      business_name: businessName,
       brand_color: user?.brand_color || 'violet',
       welcome_message: user?.welcome_message || 'Welcome! Please select a time that works for you.',
       notifications: user?.notification_preferences || {
@@ -102,6 +107,18 @@ export async function POST(request: NextRequest) {
     if (section === 'branding' && branding) {
       if (branding.brand_color) updates.brand_color = branding.brand_color
       if (branding.welcome_message !== undefined) updates.welcome_message = branding.welcome_message
+      if (branding.business_name !== undefined) {
+        if (branding.business_name !== null && typeof branding.business_name !== 'string') {
+          return NextResponse.json({ error: 'Business name must be text' }, { status: 400 })
+        }
+        const businessName = (branding.business_name ?? '').trim()
+        if (businessName.length > MAX_BUSINESS_NAME_LENGTH) {
+          return NextResponse.json({
+            error: `Business name must be ${MAX_BUSINESS_NAME_LENGTH} characters or fewer`
+          }, { status: 400 })
+        }
+        updates.business_name = businessName || null
+      }
     }
 
     if (section === 'notifications' && notifications) {
