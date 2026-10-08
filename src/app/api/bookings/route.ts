@@ -251,7 +251,7 @@ export async function POST(request: NextRequest) {
           end_time: endTime,
           duration_minutes: durationMinutes,
           notes: notes || null,
-          intake_answers: intakeAnswers || null,
+          ...(intakeAnswers ? { intake_answers: intakeAnswers } : {}),
           status: 'confirmed',
           cancellation_token: cancellationToken,
           reschedule_token: rescheduleToken,

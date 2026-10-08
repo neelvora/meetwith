@@ -217,7 +217,7 @@ describe('intake answers on a booking request', () => {
   it('stores nothing when the visitor skipped the questions', async () => {
     const res = await post({ eventTypeId: FREE.id, ...slot(9, 12) })
     expect(res.status).toBe(200)
-    expect(db.current.rows('bookings')[0].intake_answers).toBeNull()
+    expect(db.current.rows('bookings')[0].intake_answers).toBeUndefined()
   })
 
   it.each([

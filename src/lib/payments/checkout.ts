@@ -79,7 +79,7 @@ export async function startPaidBooking(
       end_time: params.endTime,
       duration_minutes: params.durationMinutes,
       notes: params.notes || null,
-      intake_answers: params.intakeAnswers || null,
+      ...(params.intakeAnswers ? { intake_answers: params.intakeAnswers } : {}),
       status: 'pending',
       payment_status: 'pending',
       hold_expires_at: expiresAt.toISOString(),
