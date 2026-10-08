@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
-import { Calendar, LayoutDashboard, Settings, LogOut, Clock, Link as LinkIcon, Menu, X, CalendarCheck, Sun, Moon, ListChecks, Inbox } from 'lucide-react'
+import { Calendar, LayoutDashboard, Settings, LogOut, Clock, Link as LinkIcon, Menu, X, CalendarCheck, Sun, Moon, ListChecks, Inbox, QrCode } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui'
 import { useTheme } from './ThemeProvider'
@@ -17,6 +17,7 @@ const navItems = [
   { href: '/dashboard/intake', label: 'Intake', icon: ListChecks },
   { href: '/dashboard/bookings', label: 'Bookings', icon: CalendarCheck },
   { href: '/dashboard/inquiries', label: 'Inquiries', icon: Inbox },
+  { href: '/dashboard/links', label: 'Links', icon: QrCode },
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ]
 
