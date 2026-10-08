@@ -125,7 +125,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   series_index INTEGER, -- 1-based position within the series
   payment_id UUID, -- FK to payments added below, once that table exists
   payment_status TEXT, -- Mirrors payments.status for quick lookup
-  hold_expires_at TIMESTAMPTZ -- While a paid booking is pending, when its held time is released
+  hold_expires_at TIMESTAMPTZ, -- While a paid booking is pending, when its held time is released
+  intake_answers JSONB -- [{question, answer}] as the visitor saw them, kept even if the questions change
 );
 
 -- Booking analytics events
@@ -241,6 +242,28 @@ CREATE TABLE IF NOT EXISTS owner_notes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Intake questions (migration 021). Owner-written questions on the booking
+-- page; each option can suggest one service and say why.
+CREATE TABLE IF NOT EXISTS intake_questions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  prompt TEXT NOT NULL,
+  sort_index INTEGER DEFAULT 0,
+  is_active BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS intake_options (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  question_id UUID NOT NULL REFERENCES intake_questions(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  event_type_id UUID REFERENCES event_types(id) ON DELETE SET NULL,
+  reason TEXT, -- one sentence shown to the visitor when this option decides the suggestion
+  sort_index INTEGER DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Migration history
 CREATE TABLE IF NOT EXISTS migrations (
   id SERIAL PRIMARY KEY,
@@ -322,6 +345,8 @@ CREATE INDEX IF NOT EXISTS beta_signups_token_hash_idx ON beta_signups(token_has
 CREATE UNIQUE INDEX IF NOT EXISTS beta_signups_normalized_email_idx ON beta_signups(normalized_email);
 CREATE INDEX IF NOT EXISTS beta_signups_pending_idx ON beta_signups(created_at) WHERE confirmed_at IS NULL;
 CREATE INDEX IF NOT EXISTS owner_notes_created_at_idx ON owner_notes(created_at);
+CREATE INDEX IF NOT EXISTS idx_intake_questions_user_sort ON intake_questions(user_id, sort_index);
+CREATE INDEX IF NOT EXISTS idx_intake_options_question_sort ON intake_options(question_id, sort_index);
 
 -- Updated at trigger function
 CREATE OR REPLACE FUNCTION update_updated_at()
@@ -361,6 +386,11 @@ CREATE TRIGGER update_webhooks_updated_at
   BEFORE UPDATE ON webhooks
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
+DROP TRIGGER IF EXISTS update_intake_questions_updated_at ON intake_questions;
+CREATE TRIGGER update_intake_questions_updated_at
+  BEFORE UPDATE ON intake_questions
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
 -- Daily stats view for the analytics dashboard
 CREATE OR REPLACE VIEW booking_daily_stats
 WITH (security_invoker = true)
@@ -389,6 +419,8 @@ ALTER TABLE booking_series ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE beta_signups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE owner_notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE intake_questions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE intake_options ENABLE ROW LEVEL SECURITY;
 ALTER TABLE migrations ENABLE ROW LEVEL SECURITY;
 
 -- Policies. All access comes from the Next.js backend using the service role,
@@ -471,6 +503,14 @@ CREATE POLICY "Service role manages beta_signups" ON beta_signups
 
 DROP POLICY IF EXISTS "Service role manages owner_notes" ON owner_notes;
 CREATE POLICY "Service role manages owner_notes" ON owner_notes
+  FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages intake_questions" ON intake_questions;
+CREATE POLICY "Service role manages intake_questions" ON intake_questions
+  FOR ALL USING (auth.role() = 'service_role');
+
+DROP POLICY IF EXISTS "Service role manages intake_options" ON intake_options;
+CREATE POLICY "Service role manages intake_options" ON intake_options
   FOR ALL USING (auth.role() = 'service_role');
 
 DROP POLICY IF EXISTS "Service role manages migrations" ON migrations;
