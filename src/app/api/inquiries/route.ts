@@ -9,8 +9,13 @@ import {
 } from '@/lib/turnstile'
 import { deliverEmail, emailConfigured } from '@/lib/email/transport'
 import { reportEmailResult } from '@/lib/email/send'
-import { loadBusinessName, senderFor } from '@/lib/branding'
-import { inquiryNotificationEmail, inquirySubject } from '@/lib/email/inquiry'
+import { displayName, loadBusinessName, senderFor } from '@/lib/branding'
+import {
+  INQUIRY_ACKNOWLEDGEMENT_SUBJECT,
+  inquiryAcknowledgementEmail,
+  inquiryNotificationEmail,
+  inquirySubject,
+} from '@/lib/email/inquiry'
 import { resolveBaseUrl } from '@/lib/baseUrl'
 import { knownLinkCode } from '@/lib/links/known'
 
@@ -23,7 +28,8 @@ function tooMany(resetIn: number) {
 
 /**
  * A visitor asking to be contacted instead of booking a time. This stores an
- * inquiry and mails the owner. It never creates a booking, holds a time,
+ * inquiry, mails the owner and, when the visitor gave an email address,
+ * mails them an acknowledgement. It never creates a booking, holds a time,
  * writes to a calendar or starts a payment.
  */
 export async function POST(request: NextRequest) {
@@ -61,7 +67,7 @@ export async function POST(request: NextRequest) {
 
     const { data: host, error: hostError } = await supabaseAdmin
       .from('users')
-      .select('id, email')
+      .select('id, email, name')
       .eq('username', username)
       .single()
 
@@ -136,6 +142,33 @@ export async function POST(request: NextRequest) {
       }
     }
     reportEmailResult(`inquiry ${inquiry.id} notification`, { [host.email || 'host']: sent })
+
+    // The visitor hears back by email whenever they gave an address
+    if (emailConfigured() && email) {
+      let acknowledged = false
+      try {
+        const { error: sendError } = await deliverEmail({
+          from: senderFor(businessName),
+          to: email,
+          replyTo: host.email || undefined,
+          subject: INQUIRY_ACKNOWLEDGEMENT_SUBJECT,
+          html: inquiryAcknowledgementEmail({
+            name,
+            contactPreference,
+            email,
+            phone,
+            serviceName: service?.name ?? null,
+            intakeAnswers,
+            businessName: displayName({ name: host.name, business_name: businessName }, username),
+          }),
+        })
+        if (sendError) console.error('Error sending inquiry acknowledgement:', sendError)
+        else acknowledged = true
+      } catch (error) {
+        console.error('Error sending inquiry acknowledgement:', error)
+      }
+      reportEmailResult(`inquiry ${inquiry.id} acknowledgement`, { [email]: acknowledged })
+    }
 
     return NextResponse.json({ success: true, inquiryId: inquiry.id })
   } catch (error) {

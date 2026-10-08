@@ -100,9 +100,9 @@ describe('POST /api/inquiries', () => {
     expect(db.current.rows('bookings')).toHaveLength(0)
     expect(createCalendarEvent).not.toHaveBeenCalled()
 
-    expect(deliverEmail).toHaveBeenCalledTimes(1)
-    const [message] = deliverEmail.mock.calls[0]
-    expect(message.to).toBe('owner@example.com')
+    const toOwner = deliverEmail.mock.calls.filter(([m]) => m.to === 'owner@example.com')
+    expect(toOwner).toHaveLength(1)
+    const [message] = toOwner[0]
     expect(message.from).toBe('MeetWith <bookings@meetwith.dev>')
     expect(message.subject).toBe('New inquiry from Pat Visitor')
     for (const { question, answer } of answers) {
@@ -111,6 +111,71 @@ describe('POST /api/inquiries', () => {
     }
     expect(message.html).toContain('Evenings are best.')
     expect(message.html).toContain('Reply to them directly')
+  })
+
+  it('mails the owner and then the visitor for an email inquiry, once each', async () => {
+    await post({ contactPreference: 'email', email: 'pat@example.com' })
+    expect(deliverEmail).toHaveBeenCalledTimes(2)
+    expect(deliverEmail.mock.calls.map(([m]) => m.to)).toEqual(['owner@example.com', 'pat@example.com'])
+    expect(deliverEmail.mock.calls[1][0]).toMatchObject({
+      from: 'MeetWith <bookings@meetwith.dev>',
+      replyTo: 'owner@example.com',
+      subject: 'We got your message',
+    })
+  })
+
+  it('mails only the owner for a text inquiry with no email address', async () => {
+    await post({ contactPreference: 'text', phone: '+1 555 123 4567' })
+    expect(deliverEmail).toHaveBeenCalledTimes(1)
+    expect(deliverEmail.mock.calls[0][0].to).toBe('owner@example.com')
+  })
+
+  it('mails the owner and the visitor for a text inquiry that also gave an email', async () => {
+    await post({ contactPreference: 'text', phone: '+1 555 123 4567', email: 'pat@example.com' })
+    expect(deliverEmail).toHaveBeenCalledTimes(2)
+    expect(deliverEmail.mock.calls.map(([m]) => m.to)).toEqual(['owner@example.com', 'pat@example.com'])
+    const html = deliverEmail.mock.calls[1][0].html as string
+    expect(html).toContain('We will reach out by text at +1 555 123 4567 within one business day.')
+  })
+
+  it('tells the visitor how and when they will hear back, signed by the business', async () => {
+    db.current.rows('users')[0].business_name = 'Example Studio'
+    await post({ contactPreference: 'email', email: 'pat@example.com', eventTypeId: OWN_SERVICE, intakeAnswers: answers })
+    const ack = deliverEmail.mock.calls.find(([m]) => m.to === 'pat@example.com')![0]
+    expect(ack.from).toBe('Example Studio <bookings@meetwith.dev>')
+    expect(deliverEmail.mock.calls.find(([m]) => m.to === 'owner@example.com')![0].from).toBe('Example Studio <bookings@meetwith.dev>')
+    const html = ack.html as string
+    expect(html).toContain('Hi Pat Visitor,')
+    expect(html).toContain('We got your message. We will reach out by email at pat@example.com within one business day.')
+    expect(html).toContain('You asked about: Test paid service.')
+    expect(html).toContain('What you told us')
+    for (const { question, answer } of answers) {
+      expect(html).toContain(question)
+      expect(html).toContain(answer)
+    }
+    expect(html).toContain('If anything changes before then, reply to this email.')
+    expect(html).toContain('Example Studio')
+    expect(html).not.toContain('Owner')
+  })
+
+  it("signs the acknowledgement with the owner's name when no business name is set", async () => {
+    await post({ contactPreference: 'email', email: 'pat@example.com' })
+    const html = deliverEmail.mock.calls[1][0].html as string
+    expect(html).toContain('>Owner</p>')
+    expect(html).not.toContain('You asked about')
+  })
+
+  it('keeps the inquiry and answers success when the acknowledgement fails', async () => {
+    deliverEmail.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: { message: 'provider down' } })
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await post({ contactPreference: 'email', email: 'pat@example.com' })
+    expect(res.status).toBe(200)
+    expect((await res.json()).success).toBe(true)
+    expect(db.current.rows('inquiries')).toHaveLength(1)
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('delivery failed for pat@example.com'))
+
+    errorLog.mockRestore()
   })
 
   it('names the service the visitor was looking at', async () => {

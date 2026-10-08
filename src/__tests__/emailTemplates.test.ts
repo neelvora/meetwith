@@ -115,3 +115,28 @@ describe('booking email templates', () => {
     expect(html).toContain('a&quot;onmouseover=&quot;x')
   })
 })
+
+describe('inquiry acknowledgement', () => {
+  it('says how and when the visitor hears back, what they asked about, and who it is from', async () => {
+    const { inquiryAcknowledgementEmail, INQUIRY_ACKNOWLEDGEMENT_SUBJECT } = await import('@/lib/email/inquiry')
+    const html = inquiryAcknowledgementEmail({
+      name: RAW,
+      contactPreference: 'phone',
+      email: 'eve@example.com',
+      phone: '555 123 4567',
+      serviceName: 'Intro call',
+      intakeAnswers: [{ question: 'What do you need?', answer: `A site ${RAW}` }],
+      businessName: 'Example Studio',
+    })
+    expect(INQUIRY_ACKNOWLEDGEMENT_SUBJECT).toBe('We got your message')
+    expect(html).toContain(`Hi ${ESCAPED},`)
+    expect(html).not.toContain(RAW)
+    expect(html).toContain('We will reach out by phone at 555 123 4567 within one business day.')
+    expect(html).toContain('You asked about: Intro call.')
+    expect(html).toContain('What you told us')
+    expect(html).toContain('What do you need?')
+    expect(html).toContain(`A site ${ESCAPED}`)
+    expect(html).toContain('reply to this email')
+    expect(html).toContain('Example Studio')
+  })
+})
