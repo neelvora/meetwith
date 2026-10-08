@@ -23,6 +23,7 @@ interface BookingFormProps {
     end: string
   }
   hostName: string
+  intakeAnswers?: Array<{ question: string; answer: string }>
   onBack: () => void
   onSuccess: (booking: { id: string; meetLink?: string; attendeeName: string; attendeeEmail: string }) => void
 }
@@ -32,6 +33,7 @@ export default function BookingForm({
   eventType,
   selectedSlot,
   hostName,
+  intakeAnswers,
   onBack,
   onSuccess,
 }: BookingFormProps) {
@@ -61,6 +63,7 @@ export default function BookingForm({
           attendeeEmail: email,
           attendeeTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           notes,
+          intakeAnswers: intakeAnswers && intakeAnswers.length > 0 ? intakeAnswers : undefined,
           'cf-turnstile-response': turnstileToken,
         }),
       })

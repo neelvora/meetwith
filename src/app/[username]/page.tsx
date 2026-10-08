@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import BookingClient from './BookingClient'
 import { supabaseAdmin } from '@/lib/supabase/server'
+import { loadIntakeQuestions } from '@/lib/intake/questions'
 
 interface BookingPageProps {
   params: Promise<{ username: string }>
@@ -54,6 +55,21 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
     monthlyFeeCents: et.is_paid === true && typeof et.monthly_fee_cents === 'number' ? et.monthly_fee_cents : null,
   }))
 
+  // A question with no answers yet is a draft and is left off the page
+  const questions = await loadIntakeQuestions(supabaseAdmin, user.id, { activeOnly: true })
+  const intakeQuestions = (questions || [])
+    .filter(q => q.options.length > 0)
+    .map(q => ({
+      id: q.id,
+      prompt: q.prompt,
+      options: q.options.map(o => ({
+        id: o.id,
+        label: o.label,
+        eventTypeId: o.event_type_id,
+        reason: o.reason,
+      })),
+    }))
+
   const mappedUser = {
     name: user.name || username,
     username: user.username || username,
@@ -66,6 +82,7 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
       username={username}
       user={mappedUser}
       eventTypes={mappedEventTypes}
+      intakeQuestions={intakeQuestions}
       notice={payment === 'cancelled' ? 'Your time was released and nothing was charged. Pick a time again when you are ready.' : undefined}
     />
   )

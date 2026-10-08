@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { Calendar, Clock, Video, Globe, Phone, MapPin, Package, Timer } from 'lucide-react'
+import { ArrowLeft, Globe } from 'lucide-react'
 import { Card, CardContent, Button } from '@/components/ui'
 import { describeServicePrice } from '@/lib/payments/price'
+import { suggestService, type ChosenOption, type ServiceSuggestion } from '@/lib/intake/suggest'
+import EventTypeCard from './EventTypeCard'
 import TimeSlotPicker from './TimeSlotPicker'
 import BookingForm from './BookingForm'
 import BookingConfirmation from './BookingConfirmation'
@@ -28,17 +30,15 @@ export function describePrice(eventType: EventType): string | null {
   return describeServicePrice(eventType)
 }
 
-// Color name to hex mapping (matches EventTypesClient.tsx)
-const COLOR_MAP: Record<string, string> = {
-  violet: '#8b5cf6',
-  emerald: '#10b981',
-  blue: '#3b82f6',
-  orange: '#f97316',
-  pink: '#ec4899',
-}
-
-function getColorValue(colorName: string): string {
-  return COLOR_MAP[colorName] || COLOR_MAP.violet
+export interface IntakeQuestion {
+  id: string
+  prompt: string
+  options: Array<{
+    id: string
+    label: string
+    eventTypeId: string | null
+    reason: string | null
+  }>
 }
 
 interface BookingClientProps {
@@ -48,10 +48,11 @@ interface BookingClientProps {
     welcomeMessage: string
   }
   eventTypes: EventType[]
+  intakeQuestions?: IntakeQuestion[]
   notice?: string
 }
 
-type BookingStep = 'select-event' | 'select-time' | 'enter-details' | 'confirmed'
+type BookingStep = 'intake' | 'suggestion' | 'select-event' | 'select-time' | 'enter-details' | 'confirmed'
 
 interface SelectedSlot {
   date: string
@@ -69,8 +70,16 @@ function trackEvent(username: string, eventType: string, eventData?: Record<stri
   }).catch(() => {}) // Silently ignore errors
 }
 
-export default function BookingClient({ username, user, eventTypes, notice }: BookingClientProps) {
-  const [step, setStep] = useState<BookingStep>('select-event')
+export default function BookingClient({ username, user, eventTypes, intakeQuestions = [], notice }: BookingClientProps) {
+  // A visitor coming back from a cancelled payment already went through the
+  // questions, so they land on the list where the notice is shown
+  const [step, setStep] = useState<BookingStep>(intakeQuestions.length > 0 && !notice ? 'intake' : 'select-event')
+  const [questionIndex, setQuestionIndex] = useState(0)
+  const [chosen, setChosen] = useState<ChosenOption[]>([])
+  const [suggestion, setSuggestion] = useState<ServiceSuggestion<EventType> | null>(null)
+  const [noMatch, setNoMatch] = useState(false)
+  const [cameFrom, setCameFrom] = useState<'select-event' | 'suggestion'>('select-event')
+  const hasTrackedIntake = useRef(false)
   const [selectedEventType, setSelectedEventType] = useState<EventType | null>(null)
   const [selectedSlot, setSelectedSlot] = useState<SelectedSlot | null>(null)
   const [bookingId, setBookingId] = useState<string | null>(null)
@@ -94,10 +103,58 @@ export default function BookingClient({ username, user, eventTypes, notice }: Bo
     }
   }, [username, eventTypes.length])
 
-  function handleSelectEventType(eventType: EventType) {
+  function handleSelectEventType(eventType: EventType, from: 'select-event' | 'suggestion' = 'select-event') {
     setSelectedEventType(eventType)
+    setCameFrom(from)
     setStep('select-time')
   }
+
+  function handleChooseOption(option: IntakeQuestion['options'][number]) {
+    if (!hasTrackedIntake.current) {
+      hasTrackedIntake.current = true
+      trackEvent(username, 'intake_started', { questionCount: intakeQuestions.length })
+    }
+
+    const answers = [...chosen.slice(0, questionIndex), option]
+    setChosen(answers)
+
+    if (questionIndex < intakeQuestions.length - 1) {
+      setQuestionIndex(questionIndex + 1)
+      return
+    }
+
+    const picked = suggestService(answers, eventTypes)
+    setSuggestion(picked)
+    if (picked) {
+      setNoMatch(false)
+      setStep('suggestion')
+    } else {
+      setNoMatch(true)
+      setStep('select-event')
+    }
+  }
+
+  function handleIntakeBack() {
+    if (questionIndex > 0) {
+      setQuestionIndex(questionIndex - 1)
+      setChosen(chosen.slice(0, questionIndex))
+    }
+  }
+
+  function handleSuggestionBack() {
+    setQuestionIndex(intakeQuestions.length - 1)
+    setStep('intake')
+  }
+
+  function showAllServices() {
+    setNoMatch(false)
+    setStep('select-event')
+  }
+
+  const intakeAnswers = chosen.map((option, index) => ({
+    question: intakeQuestions[index]?.prompt || '',
+    answer: option.label,
+  })).filter(a => a.question)
 
   function handleSelectSlot(slot: SelectedSlot) {
     setSelectedSlot(slot)
@@ -122,7 +179,7 @@ export default function BookingClient({ username, user, eventTypes, notice }: Bo
 
   function handleBack() {
     if (step === 'select-time') {
-      setStep('select-event')
+      setStep(cameFrom)
       setSelectedEventType(null)
     } else if (step === 'enter-details') {
       setStep('select-time')
@@ -139,7 +196,7 @@ export default function BookingClient({ username, user, eventTypes, notice }: Bo
             {user.name.charAt(0)}
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">{user.name}</h1>
-          {step === 'select-event' && (
+          {(step === 'select-event' || step === 'intake') && (
             <p className="text-gray-400 text-sm max-w-md mx-auto px-4">{user.welcomeMessage}</p>
           )}
         </div>
@@ -152,67 +209,99 @@ export default function BookingClient({ username, user, eventTypes, notice }: Bo
           </Card>
         )}
 
+        {/* Step: Intake questions, one at a time */}
+        {step === 'intake' && intakeQuestions[questionIndex] && (
+          <div className="space-y-6">
+            <Card variant="glass">
+              <CardContent className="p-5">
+                <p className="text-xs text-gray-500 mb-2">
+                  Question {questionIndex + 1} of {intakeQuestions.length}
+                </p>
+                <h2 className="text-lg font-semibold text-white mb-4">{intakeQuestions[questionIndex].prompt}</h2>
+                <div className="space-y-2">
+                  {intakeQuestions[questionIndex].options.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => handleChooseOption(option)}
+                      className={`w-full text-left px-4 py-3 rounded-xl border transition-all ${
+                        chosen[questionIndex]?.id === option.id
+                          ? 'bg-violet-500/20 border-violet-500/50 text-white'
+                          : 'bg-white/5 border-white/10 text-gray-200 hover:border-violet-500/50 hover:bg-white/10'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+            <div className="flex items-center justify-between gap-4 text-sm">
+              {questionIndex > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleIntakeBack}
+                  className="flex items-center gap-1 text-gray-400 hover:text-white transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Back
+                </button>
+              ) : <span />}
+              <button
+                type="button"
+                onClick={showAllServices}
+                className="text-violet-400 hover:text-violet-300 transition-colors"
+              >
+                Skip the questions and see every service
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step: One suggested service */}
+        {step === 'suggestion' && suggestion && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={handleSuggestionBack}
+                className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+                aria-label="Back to the questions"
+              >
+                <ArrowLeft className="w-5 h-5 text-gray-400" />
+              </button>
+              <h2 className="text-xl font-semibold text-white">Our suggestion for you</h2>
+            </div>
+            <EventTypeCard
+              eventType={suggestion.eventType}
+              onSelect={(eventType) => handleSelectEventType(eventType, 'suggestion')}
+            />
+            <p className="text-sm text-gray-300" data-testid="suggestion-reason">{suggestion.reason}</p>
+            <Button className="w-full" onClick={() => handleSelectEventType(suggestion.eventType, 'suggestion')}>
+              Book this
+            </Button>
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={showAllServices}
+                className="text-sm text-violet-400 hover:text-violet-300 transition-colors"
+              >
+                See all services
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Step: Select Event Type */}
         {step === 'select-event' && (
           <div className="space-y-4">
+            {noMatch && (
+              <p className="text-sm text-gray-300 text-center">
+                We could not narrow it down from your answers. Here is everything we offer.
+              </p>
+            )}
             {eventTypes.map((eventType) => (
-              <Card
-                key={eventType.id}
-                variant="glass"
-                className="hover:border-violet-500/50 transition-all cursor-pointer group"
-                onClick={() => handleSelectEventType(eventType)}
-              >
-                <CardContent className="p-5">
-                  <div className="flex items-start gap-4">
-                    <div
-                      className="w-1.5 h-full min-h-[50px] rounded-full"
-                      style={{ backgroundColor: getColorValue(eventType.color) }}
-                    />
-                    <div className="flex-1">
-                      <h2 className="text-lg font-semibold text-white group-hover:text-violet-400 transition-colors">
-                        {eventType.name}
-                      </h2>
-                      <p className="text-gray-400 text-sm mt-1 mb-3">{eventType.description}</p>
-                      {describePrice(eventType) && (
-                        <div className="mb-3 space-y-1 text-sm">
-                          <p className="text-white font-semibold" data-testid="service-price">
-                            {describePrice(eventType)}
-                          </p>
-                          {eventType.deliverable && (
-                            <p className="flex items-start gap-2 text-gray-300">
-                              <Package className="w-4 h-4 mt-0.5 shrink-0" />
-                              <span>{eventType.deliverable}</span>
-                            </p>
-                          )}
-                          {eventType.deliveryTime && (
-                            <p className="flex items-center gap-2 text-gray-400">
-                              <Timer className="w-4 h-4 shrink-0" />
-                              <span>Delivered in {eventType.deliveryTime}</span>
-                            </p>
-                          )}
-                        </div>
-                      )}
-                      <div className="flex items-center gap-4 text-sm text-gray-500">
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-4 h-4" />
-                          {eventType.duration} min
-                        </span>
-                        <span className="flex items-center gap-1">
-                          {eventType.locationType === 'phone' ? (
-                            <><Phone className="w-4 h-4" />Phone Call</>
-                          ) : eventType.locationType === 'in_person' ? (
-                            <><MapPin className="w-4 h-4" />In Person</>
-                          ) : eventType.locationType === 'zoom' ? (
-                            <><Video className="w-4 h-4" />Zoom</>
-                          ) : (
-                            <><Video className="w-4 h-4" />Google Meet</>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+              <EventTypeCard key={eventType.id} eventType={eventType} onSelect={handleSelectEventType} />
             ))}
           </div>
         )}
@@ -234,6 +323,7 @@ export default function BookingClient({ username, user, eventTypes, notice }: Bo
             eventType={selectedEventType}
             selectedSlot={selectedSlot}
             hostName={user.name}
+            intakeAnswers={intakeAnswers}
             onBack={handleBack}
             onSuccess={handleBookingSuccess}
           />

@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Only allow specific event types from public tracking
-    const allowedTypes: BookingEventType[] = ['page_view', 'slot_selected']
+    const allowedTypes: BookingEventType[] = ['page_view', 'slot_selected', 'intake_started']
     if (!allowedTypes.includes(eventType)) {
       return NextResponse.json(
         { error: 'Invalid event type' },

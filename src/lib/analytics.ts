@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 export type BookingEventType = 
   | 'page_view'      // User loaded the booking page
   | 'slot_selected'  // User selected a time slot
+  | 'intake_started' // User picked an answer to the first intake question
   | 'booking_created' // Booking was successfully created
   | 'booking_cancelled' // Booking was cancelled
 
