@@ -116,25 +116,44 @@ export async function ownsEventTypes(
 }
 
 /**
- * Replace a question's options with the given list, in that order.
+ * Replace a question's options with the given list, in that order. The new
+ * options go in before the old ones come out, so a failed save leaves the
+ * question with the options it had.
  */
 export async function replaceOptions(
   db: SupabaseClient,
   questionId: string,
   options: IntakeOptionFields[]
 ): Promise<boolean> {
-  const { error: deleteError } = await db.from('intake_options').delete().eq('question_id', questionId)
-  if (deleteError) {
-    console.error('Error clearing intake options:', deleteError)
+  const { data: previous, error: readError } = await db
+    .from('intake_options')
+    .select('id')
+    .eq('question_id', questionId)
+  if (readError) {
+    console.error('Error reading intake options:', readError)
     return false
   }
-  if (options.length === 0) return true
 
-  const { error } = await db
-    .from('intake_options')
-    .insert(options.map((option, index) => ({ ...option, question_id: questionId, sort_index: index })))
-  if (error) {
-    console.error('Error saving intake options:', error)
+  let addedIds: string[] = []
+  if (options.length > 0) {
+    const { data: added, error } = await db
+      .from('intake_options')
+      .insert(options.map((option, index) => ({ ...option, question_id: questionId, sort_index: index })))
+      .select('id')
+    if (error) {
+      console.error('Error saving intake options:', error)
+      return false
+    }
+    addedIds = ((added || []) as { id: string }[]).map((row) => row.id)
+  }
+
+  const previousIds = ((previous || []) as { id: string }[]).map((row) => row.id)
+  if (previousIds.length === 0) return true
+
+  const { error: deleteError } = await db.from('intake_options').delete().in('id', previousIds)
+  if (deleteError) {
+    console.error('Error clearing intake options:', deleteError)
+    if (addedIds.length > 0) await db.from('intake_options').delete().in('id', addedIds)
     return false
   }
   return true

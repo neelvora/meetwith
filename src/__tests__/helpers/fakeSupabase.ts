@@ -38,6 +38,20 @@ export class FakeSupabase {
     }
   }
 
+  private failures: { table: string; op: string }[] = []
+
+  /** Make the next matching write fail the way a database error would. */
+  failNext(table: string, op: 'insert' | 'update' | 'delete') {
+    this.failures.push({ table, op })
+  }
+
+  takeFailure(table: string, op: string): boolean {
+    const index = this.failures.findIndex((f) => f.table === table && f.op === op)
+    if (index === -1) return false
+    this.failures.splice(index, 1)
+    return true
+  }
+
   rows(table: string): Row[] {
     if (!this.tables[table]) this.tables[table] = []
     return this.tables[table]
@@ -200,6 +214,10 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   private run(): { data: unknown; error: { code?: string; message: string } | null } {
     const rows = this.db.rows(this.table)
     let result: Row[] = []
+
+    if (this.op !== 'select' && this.db.takeFailure(this.table, this.op)) {
+      return { data: null, error: { code: 'XX000', message: `simulated ${this.op} failure` } }
+    }
 
     if (this.op === 'insert') {
       const incoming = Array.isArray(this.values) ? this.values : [this.values as Row]

@@ -40,6 +40,10 @@ export async function PUT(
     return NextResponse.json({ error: 'An answer suggests a service that is not yours' }, { status: 400 })
   }
 
+  if (!(await replaceOptions(supabaseAdmin, id, options))) {
+    return NextResponse.json({ error: 'Failed to save the answers' }, { status: 500 })
+  }
+
   const { data: question, error } = await supabaseAdmin
     .from('intake_questions')
     .update({ prompt, is_active, updated_at: new Date().toISOString() })
@@ -51,10 +55,6 @@ export async function PUT(
   if (error || !question) {
     console.error('Error updating intake question:', error)
     return NextResponse.json({ error: 'Failed to update question' }, { status: 500 })
-  }
-
-  if (!(await replaceOptions(supabaseAdmin, id, options))) {
-    return NextResponse.json({ error: 'Failed to save the answers' }, { status: 500 })
   }
 
   return NextResponse.json({ question })

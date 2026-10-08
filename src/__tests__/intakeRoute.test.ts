@@ -127,6 +127,33 @@ describe('intake questions API', () => {
     ])
   })
 
+  it('keeps the question as it was when the new options fail to save', async () => {
+    await POST(request('POST', { prompt: 'What do you need?', options: options(2) }))
+    const [question] = db.current.rows('intake_questions')
+    db.current.failNext('intake_options', 'insert')
+
+    const res = await PUT(
+      request('PUT', { prompt: 'Changed', options: [{ label: 'Only this' }] }),
+      params(question.id as string)
+    )
+    expect(res.status).toBe(500)
+    expect(db.current.rows('intake_questions')[0].prompt).toBe('What do you need?')
+    expect(db.current.rows('intake_options').map((o) => o.label)).toEqual(['Answer 1', 'Answer 2'])
+  })
+
+  it('keeps the old options when they cannot be cleared', async () => {
+    await POST(request('POST', { prompt: 'What do you need?', options: options(2) }))
+    const [question] = db.current.rows('intake_questions')
+    db.current.failNext('intake_options', 'delete')
+
+    const res = await PUT(
+      request('PUT', { prompt: 'Changed', options: [{ label: 'Only this' }] }),
+      params(question.id as string)
+    )
+    expect(res.status).toBe(500)
+    expect(db.current.rows('intake_options').map((o) => o.label)).toEqual(['Answer 1', 'Answer 2'])
+  })
+
   it('returns 404 when updating a question that is not yours', async () => {
     db.current.rows('intake_questions').push({ id: 'q-theirs', user_id: 'someone-else', prompt: 'Theirs' })
     const res = await PUT(request('PUT', { prompt: 'Mine now', options: [] }), params('q-theirs'))
