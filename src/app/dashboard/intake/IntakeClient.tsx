@@ -425,7 +425,7 @@ export default function IntakeClient() {
                 aria-label="Question"
                 value={formData.prompt}
                 onChange={(e) => setFormData(prev => ({ ...prev, prompt: e.target.value }))}
-                placeholder="What would you like help with?"
+                placeholder="The question the visitor sees"
                 maxLength={200}
                 required
               />
