@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react'
 import { Calendar, Clock, Mail, User, Video, ExternalLink, X, Loader2, AlertTriangle, Filter, Copy, Check, Sparkles, FileText, RefreshCw, CalendarX } from 'lucide-react'
 import { Card, CardContent, Button } from '@/components/ui'
+import { IntakeAnswers } from '@/components/IntakeAnswers'
 
 interface Booking {
   id: string
@@ -363,19 +364,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                         </div>
                       )}
 
-                      {booking.intakeAnswers && booking.intakeAnswers.length > 0 && (
-                        <div className="mt-3 p-3 rounded-lg bg-gray-100 dark:bg-white/5 text-sm" data-testid="intake-answers">
-                          <p className="text-gray-400 dark:text-gray-500 mb-1">What they told us</p>
-                          <ul className="space-y-1">
-                            {booking.intakeAnswers.map((item, i) => (
-                              <li key={i} className="text-gray-600 dark:text-gray-400">
-                                <span className="text-gray-500 dark:text-gray-500">{item.question}</span>{' '}
-                                <span className="text-gray-900 dark:text-white">{item.answer}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
+                      <IntakeAnswers answers={booking.intakeAnswers} />
                     </div>
                     
                     {!cancelled && !past && (
