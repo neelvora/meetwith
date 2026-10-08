@@ -220,10 +220,16 @@ describe('intake answers on a booking request', () => {
     expect(db.current.rows('bookings')[0].intake_answers).toBeUndefined()
   })
 
+  it('keeps answers whose text has angle brackets, as the owner wrote them', async () => {
+    const owned = [{ question: 'What is your budget <roughly>?', answer: 'Budget < $500 and > $100' }]
+    const res = await post({ eventTypeId: FREE.id, ...slot(9, 14), intakeAnswers: owned })
+    expect(res.status).toBe(200)
+    expect(db.current.rows('bookings')[0].intake_answers).toEqual(owned)
+  })
+
   it.each([
     ['not a list', 'A new site'],
     ['an entry without an answer', [{ question: 'What do you need?' }]],
-    ['markup in an answer', [{ question: 'What do you need?', answer: '<b>A site</b>' }]],
     ['an answer that is too long', [{ question: 'What do you need?', answer: 'x'.repeat(201) }]],
     ['more than ten answers', Array.from({ length: 11 }, () => ({ question: 'Q', answer: 'A' }))],
   ])('rejects %s with 400', async (_label, intakeAnswers) => {

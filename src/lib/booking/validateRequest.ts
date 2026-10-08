@@ -18,7 +18,6 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // Intake answers travel with the booking as plain text snapshots
 const MAX_INTAKE_ANSWERS = 10
 const MAX_INTAKE_TEXT_LENGTH = 200
-const MARKUP_PATTERN = /<[^>]*>|javascript:/i
 
 // UUID regex for eventTypeId validation
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -206,9 +205,6 @@ function readIntakeAnswers(value: unknown): { answers?: IntakeAnswer[]; error?: 
     }
     if (question.length > MAX_INTAKE_TEXT_LENGTH || answer.length > MAX_INTAKE_TEXT_LENGTH) {
       return { error: `Questions and answers must be ${MAX_INTAKE_TEXT_LENGTH} characters or fewer` }
-    }
-    if (MARKUP_PATTERN.test(question) || MARKUP_PATTERN.test(answer)) {
-      return { error: 'Invalid characters in an answer' }
     }
     answers.push({ question: question.trim(), answer: answer.trim() })
   }
