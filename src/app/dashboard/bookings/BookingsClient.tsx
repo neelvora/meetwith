@@ -344,7 +344,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                         </div>
                         <div className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
                           <Mail className="w-4 h-4 text-violet-500 dark:text-violet-400 shrink-0" />
-                          <a href={`mailto:${booking.attendeeEmail}`} className="text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 truncate">
+                          <a href={`mailto:${booking.attendeeEmail}`} className="max-lg:py-3 max-lg:-my-3 text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 truncate">
                             {booking.attendeeEmail}
                           </a>
                         </div>
