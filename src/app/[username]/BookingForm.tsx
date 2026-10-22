@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { ArrowLeft, Loader2, CheckCircle, Calendar, Clock, User, Mail, CreditCard } from 'lucide-react'
 import { Button, Card, CardContent, Input } from '@/components/ui'
 import { TurnstileWidget, type TurnstileHandle } from '@/components/TurnstileWidget'
@@ -50,6 +50,7 @@ export default function BookingForm({
   const [error, setError] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
   const turnstileRef = useRef<TurnstileHandle | null>(null)
+  const ids = useId()
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -165,13 +166,15 @@ export default function BookingForm({
       {/* Booking Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label htmlFor={`${ids}-name`} className="block text-sm font-medium text-gray-300 mb-2">
             Your Name *
           </label>
           <div className="relative">
             <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
             <Input
+              id={`${ids}-name`}
               type="text"
+              autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="John Doe"
@@ -182,13 +185,15 @@ export default function BookingForm({
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label htmlFor={`${ids}-email`} className="block text-sm font-medium text-gray-300 mb-2">
             Email Address *
           </label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
             <Input
+              id={`${ids}-email`}
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="john@example.com"
@@ -199,10 +204,11 @@ export default function BookingForm({
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label htmlFor={`${ids}-notes`} className="block text-sm font-medium text-gray-300 mb-2">
             Additional Notes (optional)
           </label>
           <textarea
+            id={`${ids}-notes`}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Share anything that will help prepare for our meeting..."
