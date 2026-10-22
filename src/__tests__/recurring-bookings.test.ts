@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { generateRecurringSlots, validateRecurrenceConfig, describeRecurrence } from '@/lib/booking/recurring'
-import type { RecurrenceConfig } from '@/types'
+import type { RecurrenceConfig, RecurrenceType } from '@/types'
 
 describe('Recurring Bookings', () => {
   describe('validateRecurrenceConfig', () => {
@@ -27,7 +27,7 @@ describe('Recurring Bookings', () => {
 
     it('should reject invalid recurrence type', () => {
       const config = {
-        type: 'invalid' as any,
+        type: 'invalid' as unknown as RecurrenceType,
         endType: 'count' as const,
         count: 4,
       }

@@ -3,6 +3,24 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { sendReminderEmail } from '@/lib/email'
 import { displayName, loadBusinessName } from '@/lib/branding'
 
+interface ReminderBooking {
+  id: string
+  start_time: string
+  attendee_name: string
+  attendee_email: string
+  meet_link: string | null
+  event_types: {
+    name: string
+    duration_minutes: number
+    users: {
+      id: string | null
+      name: string | null
+      timezone: string | null
+      notification_preferences: { reminders?: boolean } | null
+    }
+  }
+}
+
 // This endpoint should be called by a cron job every 15 minutes
 // In Vercel, you can set up a cron in vercel.json:
 // {
@@ -85,8 +103,8 @@ export async function GET(request: NextRequest) {
     }
 
     // Filter to only bookings where user has reminders enabled
-    const bookingsToRemind = (bookings || []).filter((booking: any) => {
-      const eventType = booking.event_types as any
+    const bookingsToRemind = ((bookings || []) as unknown as ReminderBooking[]).filter(booking => {
+      const eventType = booking.event_types
       const notifPrefs = eventType?.users?.notification_preferences
       // Default to true if not set
       return notifPrefs?.reminders !== false
@@ -94,8 +112,8 @@ export async function GET(request: NextRequest) {
 
     // Send reminders
     const results = await Promise.allSettled(
-      bookingsToRemind.map(async (booking: any) => {
-        const eventType = booking.event_types as any
+      bookingsToRemind.map(async booking => {
+        const eventType = booking.event_types
         const user = eventType.users
 
         const businessName = user.id ? await loadBusinessName(supabaseAdmin!, user.id) : null
@@ -124,8 +142,8 @@ export async function GET(request: NextRequest) {
       })
     )
 
-    const successful = results.filter(r => r.status === 'fulfilled' && (r.value as any).sent).length
-    const failed = results.filter(r => r.status === 'rejected' || !(r.value as any).sent).length
+    const successful = results.filter(r => r.status === 'fulfilled' && r.value.sent).length
+    const failed = results.filter(r => r.status === 'rejected' || !r.value.sent).length
 
     return NextResponse.json({
       message: 'Reminder job completed',

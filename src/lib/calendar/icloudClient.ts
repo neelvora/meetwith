@@ -201,7 +201,7 @@ export function generateICSContent(event: {
     return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
   }
 
-  let ics = [
+  const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//MeetWith//Calendar//EN',

@@ -229,7 +229,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     let newMeetLink = booking.location
-    let newExternalEventId = booking.external_event_id
+    const newExternalEventId = booking.external_event_id
 
     // Update or create calendar event
     if (writeCalendar && booking.external_event_id) {

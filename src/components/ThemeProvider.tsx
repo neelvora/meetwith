@@ -5,8 +5,10 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { useMounted } from '@/lib/useMounted';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -32,59 +34,47 @@ interface ThemeProviderProps {
   storageKey?: string;
 }
 
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+function subscribeToSystemTheme(onChange: () => void) {
+  const mediaQuery = window.matchMedia(DARK_QUERY);
+  mediaQuery.addEventListener('change', onChange);
+  return () => mediaQuery.removeEventListener('change', onChange);
+}
+
+function getSystemTheme(): 'light' | 'dark' {
+  return window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light';
+}
+
+function getServerSystemTheme(): 'light' | 'dark' {
+  return 'dark';
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = 'system',
   storageKey = 'meetwith-theme',
 }: ThemeProviderProps) {
-  const [theme, setThemeState] = useState<Theme>(defaultTheme);
-  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('dark');
-  const [mounted, setMounted] = useState(false);
+  const [theme, setThemeState] = useState<Theme>(() => {
+    if (typeof window === 'undefined') return defaultTheme;
+    return (localStorage.getItem(storageKey) as Theme | null) || defaultTheme;
+  });
+  const mounted = useMounted();
+  const systemTheme = useSyncExternalStore(
+    subscribeToSystemTheme,
+    getSystemTheme,
+    getServerSystemTheme
+  );
+  const resolvedTheme = theme === 'system' ? systemTheme : theme;
 
-  // Get system preference
-  const getSystemTheme = (): 'light' | 'dark' => {
-    if (typeof window === 'undefined') return 'dark';
-    return window.matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark'
-      : 'light';
-  };
-
-  // Initialize theme from storage
-  useEffect(() => {
-    const stored = localStorage.getItem(storageKey) as Theme | null;
-    if (stored) {
-      setThemeState(stored);
-    }
-    setMounted(true);
-  }, [storageKey]);
-
-  // Update resolved theme and apply to document
+  // Apply the resolved theme to the document
   useEffect(() => {
     if (!mounted) return;
 
-    const resolved = theme === 'system' ? getSystemTheme() : theme;
-    setResolvedTheme(resolved);
-
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
-    root.classList.add(resolved);
-  }, [theme, mounted]);
-
-  // Listen for system theme changes
-  useEffect(() => {
-    if (!mounted || theme !== 'system') return;
-
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = () => {
-      setResolvedTheme(getSystemTheme());
-      const root = window.document.documentElement;
-      root.classList.remove('light', 'dark');
-      root.classList.add(getSystemTheme());
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [theme, mounted]);
+    root.classList.add(resolvedTheme);
+  }, [resolvedTheme, mounted]);
 
   const setTheme = (newTheme: Theme) => {
     setThemeState(newTheme);

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Check, ChevronRight, Sparkles, PartyPopper, X } from 'lucide-react'
 import { Card, CardContent, Button } from '@/components/ui'
 import type { SetupStatus } from '@/lib/setup-status'
+import { useMounted } from '@/lib/useMounted'
 
 interface SetupChecklistProps {
   status: SetupStatus
@@ -43,7 +44,7 @@ function SetupCelebration({ onDismiss }: { onDismiss?: () => void }) {
           </div>
           <div className="flex-1">
             <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
-              🎉 You're all set up!
+              🎉 You&apos;re all set up!
             </h3>
             <p className="text-gray-600 dark:text-gray-400">
               Your booking page is ready. Share your link and start accepting meetings!
@@ -70,24 +71,26 @@ function SetupCelebration({ onDismiss }: { onDismiss?: () => void }) {
 }
 
 export function SetupChecklist({ status, dismissible, onDismiss }: SetupChecklistProps) {
-  const [showCelebration, setShowCelebration] = useState(false)
+  const mounted = useMounted()
   const [dismissed, setDismissed] = useState(false)
+  // Read once on mount so writing the flag below does not hide the celebration
+  const [alreadyCelebrated] = useState(() =>
+    typeof window === 'undefined'
+      ? true
+      : Boolean(localStorage.getItem('meetwith_setup_celebrated'))
+  )
+  const showCelebration = mounted && !alreadyCelebrated && !dismissed
 
-  // Check if we just completed setup (show celebration once)
+  // Remember that the celebration has been shown
   useEffect(() => {
     if (status.isComplete && !dismissed) {
-      // Check localStorage to see if we've shown this before
-      const hasSeenCelebration = localStorage.getItem('meetwith_setup_celebrated')
-      if (!hasSeenCelebration) {
-        setShowCelebration(true)
-        localStorage.setItem('meetwith_setup_celebrated', 'true')
-      }
+      localStorage.setItem('meetwith_setup_celebrated', 'true')
     }
   }, [status.isComplete, dismissed])
 
   if (status.isComplete) {
     if (showCelebration) {
-      return <SetupCelebration onDismiss={() => { setShowCelebration(false); setDismissed(true) }} />
+      return <SetupCelebration onDismiss={() => setDismissed(true)} />
     }
     return null
   }
