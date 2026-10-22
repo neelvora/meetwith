@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
+import { syncPendingPayment } from '@/lib/payments/confirm'
 
 export type PaidBookingState = 'pending' | 'confirmed' | 'released'
+
+/** How long the webhook gets before the page's polls start asking Stripe. */
+export const WEBHOOK_GRACE_MS = 10_000
 
 /**
  * What the visitor's confirmation page polls after Stripe sends them back.
  * The Checkout session id is the key: only the person who was on that
- * Checkout page has it. This reports state; it never changes it.
+ * Checkout page has it. When the webhook is late, Stripe is asked directly,
+ * and only Stripe saying the session was paid confirms the booking.
  */
 export async function GET(
   request: NextRequest,
@@ -26,17 +31,27 @@ export async function GET(
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
-  const { data: payment } = await supabaseAdmin
-    .from('payments')
-    .select('id, status, bookings!payments_booking_id_fkey (id, status, payment_status, location, external_event_id)')
-    .eq('booking_id', id)
-    .eq('stripe_checkout_session_id', sessionId)
-    .single()
+  const db = supabaseAdmin
+  const loadBooking = async (): Promise<PaidBookingRow | null> => {
+    const { data: payment } = await db
+      .from('payments')
+      .select('id, status, bookings!payments_booking_id_fkey (id, status, payment_status, location, external_event_id, created_at)')
+      .eq('booking_id', id)
+      .eq('stripe_checkout_session_id', sessionId)
+      .single()
+    return (payment?.bookings as unknown as PaidBookingRow | null | undefined) || null
+  }
 
-  const booking = (payment?.bookings as unknown as { id: string; status: string; payment_status: string | null; location: string | null; external_event_id?: string | null } | null) || null
-
-  if (!payment || !booking) {
+  let booking = await loadBooking()
+  if (!booking) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
+  if (booking.status === 'pending' && waitedForWebhook(booking.created_at)) {
+    const synced = await syncPendingPayment(db, booking.id)
+    if (synced === 'confirmed' || synced === 'released') {
+      booking = (await loadBooking()) || booking
+    }
   }
 
   return NextResponse.json({
@@ -44,6 +59,20 @@ export async function GET(
     meetLink: booking.location || null,
     calendarInvite: Boolean(booking.external_event_id),
   })
+}
+
+interface PaidBookingRow {
+  id: string
+  status: string
+  payment_status: string | null
+  location: string | null
+  external_event_id?: string | null
+  created_at?: string | null
+}
+
+function waitedForWebhook(createdAt: string | null | undefined): boolean {
+  if (!createdAt) return true
+  return Date.now() - new Date(createdAt).getTime() >= WEBHOOK_GRACE_MS
 }
 
 export function paidBookingState(booking: { status: string }): PaidBookingState {

@@ -55,7 +55,7 @@ export type StartPaidBookingResult =
 /**
  * Take the time off the calendar, record the pending payment, and hand back
  * the Checkout URL. Nothing here confirms anything: the booking stays pending
- * until the Stripe webhook says the money arrived.
+ * until Stripe says the money arrived.
  */
 export async function startPaidBooking(
   db: SupabaseClient,

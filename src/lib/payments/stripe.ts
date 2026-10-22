@@ -138,6 +138,36 @@ export async function expireCheckoutSession(sessionId: string): Promise<boolean>
   }
 }
 
+export interface CheckoutSessionState {
+  payment_status: string
+  status: string | null
+  payment_intent: string | null
+  customer: string | null
+}
+
+/**
+ * Ask Stripe where a Checkout session stands. Null when Stripe is not set up
+ * or cannot be reached, which callers must not read as paid or unpaid.
+ */
+export async function retrieveCheckoutSession(sessionId: string): Promise<CheckoutSessionState | null> {
+  if (!stripe) return null
+
+  try {
+    const session = await stripe.checkout.sessions.retrieve(sessionId)
+    return {
+      payment_status: session.payment_status,
+      status: session.status,
+      payment_intent: typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id || null,
+      customer: typeof session.customer === 'string' ? session.customer : session.customer?.id || null,
+    }
+  } catch (error) {
+    console.error('Error retrieving checkout session:', error)
+    return null
+  }
+}
+
 /**
  * Create a Stripe Connect account link for host onboarding
  */

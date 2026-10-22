@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { syncPendingPayment } from '@/lib/payments/confirm'
 
 /**
  * How long a time stays held while its Checkout session is open. Stripe
@@ -92,6 +93,9 @@ export async function releaseHold(
 /**
  * Release every hold that has run out for this host. Called before a time is
  * offered or taken, so a missed Stripe event never keeps a time blocked.
+ * Stripe is asked first, so a visitor who paid while the webhook was lost
+ * keeps their time. A Stripe that cannot be read is not proof of payment,
+ * so those holds are let go as before.
  */
 export async function releaseExpiredHolds(db: SupabaseClient, userId: string): Promise<number> {
   const { data, error } = await db
@@ -105,6 +109,12 @@ export async function releaseExpiredHolds(db: SupabaseClient, userId: string): P
 
   let released = 0
   for (const row of data) {
+    const synced = await syncPendingPayment(db, row.id, { closeIfOpen: true })
+    if (synced === 'released') {
+      released++
+      continue
+    }
+    if (synced !== 'unreadable') continue
     if (await releaseHold(db, row.id, 'Payment was not completed before the hold ran out')) {
       released++
     }

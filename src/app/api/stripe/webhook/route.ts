@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type Stripe from 'stripe'
 import { stripe, verifyWebhookSignature } from '@/lib/payments/stripe'
 import { supabaseAdmin } from '@/lib/supabase/server'
-import { finalizeBooking } from '@/lib/booking/confirm'
+import { confirmPaidCheckout } from '@/lib/payments/confirm'
 import { releaseHold } from '@/lib/booking/holds'
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET
@@ -10,9 +10,11 @@ const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET
 /**
  * Stripe Webhook Handler
  *
- * The only place a paid booking is confirmed. Every event is signature
- * checked, and every update is conditional on the row still being in the
- * state the event moves it out of, so a replayed event changes nothing.
+ * Where a paid booking is normally confirmed. The payment status route and
+ * the hold sweep ask Stripe directly only when this event is late or lost.
+ * Every event is signature checked, and every update is conditional on the
+ * row still being in the state the event moves it out of, so a replayed
+ * event changes nothing.
  *
  * Handles:
  * - checkout.session.completed: payment went through, confirm the booking
@@ -76,59 +78,17 @@ export async function POST(request: NextRequest) {
 
         // Only a pending booking moves. A second delivery of this event finds
         // nothing to do and creates nothing.
-        const { data: confirmedRows, error: confirmError } = await db
-          .from('bookings')
-          .update({
-            status: 'confirmed',
-            payment_status: 'succeeded',
-            hold_expires_at: null,
-          })
-          .eq('id', bookingId)
-          .eq('status', 'pending')
-          .select(`
-            *,
-            event_types (name),
-            users (id, name, email, timezone)
-          `)
-
-        if (confirmError) {
-          throw confirmError
-        }
-
-        const booking = confirmedRows?.[0]
-        if (!booking) {
-          console.log(`Booking ${bookingId} was already handled; ignoring repeat event ${event.id}`)
-          break
-        }
-
-        await db
-          .from('payments')
-          .update({
-            status: 'succeeded',
-            stripe_payment_intent_id: typeof session.payment_intent === 'string'
-              ? session.payment_intent
-              : session.payment_intent?.id || null,
-            stripe_customer_id: typeof session.customer === 'string' ? session.customer : null,
-            completed_at: new Date().toISOString(),
-          })
-          .eq('stripe_checkout_session_id', session.id)
-
-        const host = booking.users as { id: string; name: string | null; email: string; timezone: string | null } | null
-        const eventType = booking.event_types as { name: string } | null
-
-        if (!host) {
-          console.error(`Booking ${bookingId} has no host; confirmed without notifications`)
-          break
-        }
-
-        await finalizeBooking(db, {
-          host,
-          booking,
-          eventTypeId: booking.event_type_id,
-          eventTypeName: eventType?.name || null,
+        const result = await confirmPaidCheckout(db, {
+          sessionId: session.id,
+          paymentIntentId: typeof session.payment_intent === 'string'
+            ? session.payment_intent
+            : session.payment_intent?.id || null,
+          customerId: typeof session.customer === 'string' ? session.customer : null,
         })
 
-        console.log(`Payment completed for booking ${bookingId}`)
+        if (result === 'already') {
+          console.log(`Booking ${bookingId} was already handled; ignoring repeat event ${event.id}`)
+        }
         break
       }
 
