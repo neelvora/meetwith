@@ -21,15 +21,20 @@ const navItems = [
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ]
 
+const appRoutes = ['/auth', '/dashboard', '/beta', '/ics', '/l', '/api']
+
+export function isPublicBookingPage(pathname: string): boolean {
+  if (pathname === '/') return false
+  return !appRoutes.some(route => pathname === route || pathname.startsWith(route + '/'))
+}
+
 export function Navbar() {
   const pathname = usePathname()
   const { data: session } = useSession()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const { resolvedTheme, setTheme } = useTheme()
 
-  const isPublicBookingPage = pathname.match(/^\/[^/]+$/) && !['/', '/auth'].some(p => pathname.startsWith(p)) && !pathname.startsWith('/dashboard')
-
-  if (isPublicBookingPage && !session) {
+  if (isPublicBookingPage(pathname)) {
     return null
   }
 
