@@ -149,7 +149,7 @@ export default function BookingConfirmation({
       </Card>
 
       {/* Join Meeting Button - shown when Meet link is available */}
-      {booking.meetLink && (
+      {isGoogleMeet(eventType.locationType) && booking.meetLink && (
         <a
           href={booking.meetLink}
           target="_blank"

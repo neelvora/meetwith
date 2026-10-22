@@ -114,6 +114,38 @@ describe('a phone call service in the booking flow', () => {
     expect(screen.getByText('Phone call (512-555-0100)')).toBeInTheDocument()
     expect(screen.queryByText(/Google Meet \(link in calendar invite\)/)).toBeNull()
   })
+
+  it('offers no Meet on the confirmation even when the booking carries a Meet link', () => {
+    render(
+      <BookingConfirmation
+        booking={{ id: 'bk-1', meetLink: 'https://meet.google.com/abc-defg-hij' }}
+        eventType={phoneService}
+        selectedSlot={slot}
+        attendeeName="Visitor"
+        attendeeEmail="visitor@example.com"
+        hostName="Host"
+        calendarInvite={true}
+      />
+    )
+    expect(screen.getByText('Phone call (512-555-0100)')).toBeInTheDocument()
+    expect(screen.queryByText(/Google Meet/)).toBeNull()
+    expect(document.querySelector('a[href^="https://meet.google.com"]')).toBeNull()
+  })
+
+  it('keeps the join button for a Google Meet service with a link', () => {
+    render(
+      <BookingConfirmation
+        booking={{ id: 'bk-1', meetLink: 'https://meet.google.com/abc-defg-hij' }}
+        eventType={{ ...phoneService, locationType: undefined, locationValue: undefined }}
+        selectedSlot={slot}
+        attendeeName="Visitor"
+        attendeeEmail="visitor@example.com"
+        hostName="Host"
+        calendarInvite={true}
+      />
+    )
+    expect(screen.getAllByText('Join Google Meet')).toHaveLength(2)
+  })
 })
 
 describe('the visitor confirmation email', () => {
