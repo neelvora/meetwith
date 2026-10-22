@@ -51,7 +51,7 @@ export function Navbar() {
 
           {/* Desktop Navigation */}
           {session && (
-            <div className="hidden md:flex items-center gap-1">
+            <div className="hidden lg:flex items-center gap-1">
               {navItems.map((item) => {
                 const Icon = item.icon
                 const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
@@ -59,15 +59,17 @@ export function Navbar() {
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-label={item.label}
+                    title={item.label}
+                    aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all',
+                      'flex items-center p-2.5 rounded-lg transition-all',
                       isActive
                         ? 'bg-violet-500/20 text-violet-500 dark:text-violet-300'
                         : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
                     )}
                   >
-                    <Icon className="w-4 h-4" />
-                    {item.label}
+                    <Icon className="w-5 h-5" />
                   </Link>
                 )
               })}
@@ -93,8 +95,8 @@ export function Navbar() {
               <>
                 <div className="hidden sm:flex items-center gap-3">
                   <div className="text-right">
-                    <p className="text-sm font-medium text-foreground truncate max-w-[120px] lg:max-w-none">{session.user?.name}</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[120px] lg:max-w-none">{session.user?.email}</p>
+                    <p className="text-sm font-medium text-foreground truncate max-w-[120px] lg:max-w-[200px] xl:max-w-none">{session.user?.name}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[120px] lg:max-w-[200px] xl:max-w-none">{session.user?.email}</p>
                   </div>
                   {session.user?.image && (
                     <img
@@ -109,13 +111,17 @@ export function Navbar() {
                   size="sm"
                   onClick={() => signOut({ callbackUrl: '/' })}
                   className="hidden sm:flex text-gray-500 dark:text-gray-400"
+                  aria-label="Sign out"
+                  title="Sign out"
                 >
                   <LogOut className="w-4 h-4" />
                 </Button>
                 {/* Mobile menu button */}
                 <button
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                  className="md:hidden p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                  aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+                  aria-expanded={mobileMenuOpen}
+                  className="lg:hidden p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                 >
                   {mobileMenuOpen ? (
                     <X className="w-6 h-6 text-foreground" />
@@ -135,7 +141,7 @@ export function Navbar() {
 
       {/* Mobile Navigation Menu */}
       {session && mobileMenuOpen && (
-        <div className="md:hidden border-t border-gray-200 dark:border-white/10 bg-white/95 dark:bg-gray-950/95 backdrop-blur-xl">
+        <div className="lg:hidden border-t border-gray-200 dark:border-white/10 bg-white/95 dark:bg-gray-950/95 backdrop-blur-xl">
           <div className="px-4 py-4 space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon
