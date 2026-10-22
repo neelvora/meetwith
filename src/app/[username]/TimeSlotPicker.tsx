@@ -182,6 +182,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
       <button
         onClick={onBack}
         className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+        aria-label="Back"
       >
         <ChevronLeft className="w-5 h-5 text-gray-400" />
       </button>
@@ -254,6 +255,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
           onClick={goToPreviousWeek}
           disabled={!canGoPrevious}
           className="p-2 rounded-lg hover:bg-white/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          aria-label="Previous week"
         >
           <ChevronLeft className="w-5 h-5 text-gray-400" />
         </button>
@@ -263,6 +265,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
         <button
           onClick={goToNextWeek}
           className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+          aria-label="Next week"
         >
           <ChevronRight className="w-5 h-5 text-gray-400" />
         </button>
