@@ -11,6 +11,7 @@ import type { CalendarAccount, AvailabilityRule } from '@/types'
 import { decryptToken } from '@/lib/crypto'
 import { reportEmailResult } from '@/lib/email/send'
 import { displayName, loadBusinessName } from '@/lib/branding'
+import { isGoogleMeet } from '@/lib/location'
 
 // GET: Validate reschedule token and return booking info
 export async function GET(request: NextRequest) {
@@ -123,7 +124,7 @@ export async function POST(request: NextRequest) {
       .from('bookings')
       .select(`
         *,
-        event_types (id, name, duration_minutes, slug, buffer_before, buffer_after, min_notice_hours),
+        event_types (id, name, duration_minutes, slug, buffer_before, buffer_after, min_notice_hours, location_type),
         users (id, username, name, email, timezone)
       `)
       .eq('reschedule_token', token)
@@ -308,6 +309,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to reschedule booking' }, { status: 500 })
     }
 
+    // An older booking of a phone or in person service can still hold a Meet link
+    const visitorMeetLink = isGoogleMeet(booking.event_types?.location_type) ? newMeetLink || undefined : undefined
+
     // Send reschedule notification emails
     const businessName = await loadBusinessName(supabaseAdmin, userId)
     const rescheduleEmails = await sendRescheduleEmails({
@@ -322,7 +326,7 @@ export async function POST(request: NextRequest) {
       newStartTime: new Date(newStartTime),
       newEndTime: new Date(newEndTime),
       timezone: userData?.timezone || 'America/Chicago',
-      meetLink: newMeetLink || undefined,
+      meetLink: visitorMeetLink,
       bookingId: booking.id,
     })
     reportEmailResult('booking reschedule', rescheduleEmails)
@@ -348,7 +352,7 @@ export async function POST(request: NextRequest) {
         id: updatedBooking.id,
         startTime: updatedBooking.start_time,
         endTime: updatedBooking.end_time,
-        meetLink: newMeetLink,
+        meetLink: visitorMeetLink ?? null,
       },
     })
   } catch (error) {
