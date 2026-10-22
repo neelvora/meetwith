@@ -137,3 +137,70 @@ describe('finalizeBooking emails', () => {
     expect(mailTo('owner@example.com').from).toBe('Example Studio <bookings@meetwith.dev>')
   })
 })
+
+describe('finalizeBooking and the meeting place', () => {
+  let db: FakeSupabase
+
+  const MEET_EVENT = {
+    id: 'evt-1',
+    conferenceData: { entryPoints: [{ entryPointType: 'video', uri: 'https://meet.google.com/abc-defg-hij' }] },
+  }
+
+  beforeEach(() => {
+    deliverEmail.mockReset()
+    deliverEmail.mockResolvedValue({ error: null })
+    emailConfigured.mockReset()
+    emailConfigured.mockReturnValue(true)
+    createCalendarEvent.mockReset()
+    createCalendarEvent.mockResolvedValue(MEET_EVENT)
+    db = new FakeSupabase({
+      users: [{ ...HOST, business_name: null }],
+      event_types: [SERVICE],
+      calendar_accounts: [
+        { id: 'cal-1', user_id: 'host', provider: 'google', access_token: 'token', calendar_id: 'primary', write_to_calendar: true },
+      ],
+    })
+  })
+
+  it('asks Google for a Meet and sends the join button for a Google Meet service', async () => {
+    const result = await run(db)
+
+    expect(createCalendarEvent.mock.calls[0][2].conferenceDataVersion).toBe(1)
+    expect(result.meetLink).toBe('https://meet.google.com/abc-defg-hij')
+    expect(db.rows('bookings')[0].location).toBe('https://meet.google.com/abc-defg-hij')
+    expect(mailTo('pat@example.com').html).toContain('Join Google Meet')
+    expect(mailTo('owner@example.com').html).toContain('Join Google Meet')
+  })
+
+  it('creates no Meet for a phone service and never offers one, even if Google sends one back', async () => {
+    db.rows('event_types')[0].location_type = 'phone'
+    db.rows('event_types')[0].location_value = '+1 210 555 0100'
+
+    const result = await run(db)
+
+    expect(createCalendarEvent).toHaveBeenCalledTimes(1)
+    expect(createCalendarEvent.mock.calls[0][2]).not.toHaveProperty('conferenceDataVersion')
+    expect(result.calendarEventId).toBe('evt-1')
+    expect(result.meetLink).toBeUndefined()
+    expect(db.rows('bookings')[0].location).toBeNull()
+
+    const visitor = mailTo('pat@example.com')
+    expect(visitor.html).toContain('Location: Phone call (+1 210 555 0100).')
+    expect(visitor.html).not.toContain('Google Meet')
+    expect(visitor.html).not.toContain('meet.google.com')
+    const owner = mailTo('owner@example.com')
+    expect(owner.html).not.toContain('Google Meet')
+    expect(owner.html).not.toContain('meet.google.com')
+  })
+
+  it('creates no Meet for an in person service', async () => {
+    db.rows('event_types')[0].location_type = 'in_person'
+    db.rows('event_types')[0].location_value = '100 Main St'
+
+    const result = await run(db)
+
+    expect(createCalendarEvent.mock.calls[0][2]).not.toHaveProperty('conferenceDataVersion')
+    expect(result.meetLink).toBeUndefined()
+    expect(mailTo('pat@example.com').html).not.toContain('Join Google Meet')
+  })
+})

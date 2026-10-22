@@ -7,7 +7,7 @@ import { trackBookingEvent } from '@/lib/analytics'
 import { generateAndStoreFollowUp } from '@/lib/ai/followUp'
 import { sendWebhook, buildBookingCreatedPayload } from '@/lib/webhooks'
 import { decryptToken } from '@/lib/crypto'
-import { describeLocation } from '@/lib/location'
+import { describeLocation, isGoogleMeet } from '@/lib/location'
 import type { CalendarAccount } from '@/types'
 
 export interface ConfirmHost {
@@ -120,6 +120,9 @@ export async function finalizeBooking(
   let externalStatus: ConfirmResult['externalStatus'] = 'not_applicable'
   let externalError: string | undefined
 
+  const service = await loadServiceDetails(db, eventTypeId)
+  const onGoogleMeet = isGoogleMeet(service?.location_type)
+
   const { data: calendarAccount } = await db
     .from('calendar_accounts')
     .select('*')
@@ -158,7 +161,7 @@ export async function finalizeBooking(
           start: new Date(booking.start_time),
           end: new Date(booking.end_time),
           attendees: [booking.attendee_email],
-          conferenceDataVersion: 1,
+          ...(onGoogleMeet ? { conferenceDataVersion: 1 } : {}),
         }
       )
 
@@ -167,7 +170,7 @@ export async function finalizeBooking(
         externalStatus = 'created'
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const conferenceData = (calendarEvent as any).conferenceData
-        if (conferenceData?.entryPoints) {
+        if (onGoogleMeet && conferenceData?.entryPoints) {
           const videoEntry = conferenceData.entryPoints.find(
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (ep: any) => ep.entryPointType === 'video'
@@ -202,7 +205,6 @@ export async function finalizeBooking(
   }
 
   const businessName = await loadBusinessName(db, host.id)
-  const service = await loadServiceDetails(db, eventTypeId)
   const payment = booking.payment_status === 'succeeded' ? await loadPaidAmount(db, booking.id) : null
 
   const emailResult = await sendBookingEmails({

@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { createCalendarEvent } from '@/lib/calendar/googleClient'
 import type { CalendarAccount } from '@/types'
 import { decryptToken } from '@/lib/crypto'
+import { isGoogleMeet } from '@/lib/location'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       .from('bookings')
       .select(`
         *,
-        event_types (name)
+        event_types (name, location_type)
       `)
       .eq('id', id)
       .eq('user_id', user.id)
@@ -89,6 +90,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const eventType = Array.isArray(booking.event_types) ? booking.event_types[0] : booking.event_types
+    const onGoogleMeet = isGoogleMeet(eventType?.location_type)
     const eventTitle = eventType?.name
       ? `${eventType.name} - ${booking.attendee_name}`
       : `Meeting with ${booking.attendee_name}`
@@ -115,7 +117,7 @@ Manage this booking at https://www.meetwith.dev/dashboard
           start: new Date(booking.start_time),
           end: new Date(booking.end_time),
           attendees: [booking.attendee_email],
-          conferenceDataVersion: 1,
+          ...(onGoogleMeet ? { conferenceDataVersion: 1 } : {}),
         }
       )
 
@@ -139,7 +141,7 @@ Manage this booking at https://www.meetwith.dev/dashboard
       let meetLink: string | undefined
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const conferenceData = (calendarEvent as any).conferenceData
-      if (conferenceData?.entryPoints) {
+      if (onGoogleMeet && conferenceData?.entryPoints) {
         const videoEntry = conferenceData.entryPoints.find(
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           (ep: any) => ep.entryPointType === 'video'

@@ -13,6 +13,7 @@ import { decryptToken } from '@/lib/crypto'
 import { reportEmailResult } from '@/lib/email/send'
 import { displayName, loadBusinessName } from '@/lib/branding'
 import { isPaidEventType } from '@/lib/payments/checkout'
+import { isGoogleMeet } from '@/lib/location'
 
 interface CreateRecurringRequest {
   eventTypeId: string
@@ -231,6 +232,7 @@ export async function POST(request: NextRequest) {
     // Create individual bookings for each slot
     const createdBookings = []
     const recurrenceDescription = describeRecurrence(recurrence)
+    const onGoogleMeet = isGoogleMeet(eventType.location_type)
 
     for (const slot of recurringSlots) {
       const cancellationToken = randomBytes(32).toString('hex')
@@ -275,13 +277,13 @@ export async function POST(request: NextRequest) {
               start: slot.start,
               end: slot.end,
               attendees: [attendeeEmail],
-              conferenceDataVersion: 1,
+              ...(onGoogleMeet ? { conferenceDataVersion: 1 } : {}),
             }
           )
 
           if (calendarResult) {
             externalEventId = calendarResult.id
-            meetLink = calendarResult.conferenceData?.entryPoints?.[0]?.uri
+            if (onGoogleMeet) meetLink = calendarResult.conferenceData?.entryPoints?.[0]?.uri
             externalStatus = 'created'
           }
         } catch (error) {
