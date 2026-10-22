@@ -172,7 +172,7 @@ export default function LinksClient() {
             One link per card or campaign. Each one shows how many people opened it and how many started the questions.
           </p>
         </div>
-        <Button onClick={openCreateModal} className="w-full sm:w-auto shrink-0">
+        <Button onClick={openCreateModal} className="w-full sm:w-auto shrink-0 max-lg:min-h-11">
           <Plus className="w-4 h-4 mr-2" />
           New Link
         </Button>
@@ -226,7 +226,7 @@ export default function LinksClient() {
                   <a
                     href={`/api/links/${link.id}/qr?download=1`}
                     download={`meetwith-${link.code}.png`}
-                    className="mt-2 flex items-center justify-center gap-1.5 text-sm text-violet-500 dark:text-violet-400 hover:text-violet-400 dark:hover:text-violet-300"
+                    className="mt-2 max-lg:-mt-1 max-lg:py-3 max-lg:-mb-3 flex items-center justify-center gap-1.5 text-sm text-violet-500 dark:text-violet-400 hover:text-violet-400 dark:hover:text-violet-300"
                   >
                     <Download className="w-4 h-4" />
                     Download QR
@@ -252,7 +252,7 @@ export default function LinksClient() {
                     <code className="flex-1 min-w-0 truncate px-3 py-2 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-sm text-gray-900 dark:text-white">
                       {link.short_url}
                     </code>
-                    <Button variant="secondary" size="sm" onClick={() => copyLink(link)}>
+                    <Button variant="secondary" size="sm" className="max-lg:min-h-11" onClick={() => copyLink(link)}>
                       <Copy className="w-4 h-4 mr-1.5" />
                       Copy
                     </Button>
@@ -269,7 +269,7 @@ export default function LinksClient() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-gray-500 dark:text-gray-400"
+                      className="max-lg:min-h-11 text-gray-500 dark:text-gray-400"
                       onClick={() => toggleActive(link)}
                     >
                       {link.is_active ? 'Deactivate' : 'Reactivate'}
@@ -277,7 +277,7 @@ export default function LinksClient() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-red-400 hover:bg-red-500/10"
+                      className="max-lg:min-h-11 max-lg:min-w-11 text-red-400 hover:bg-red-500/10"
                       onClick={() => handleDelete(link)}
                       aria-label={`Delete ${link.label}`}
                     >
