@@ -238,7 +238,7 @@ export default function IntakeClient() {
             Ask visitors two or three questions and point them to one service. Each answer can suggest a service and say why in one sentence.
           </p>
         </div>
-        <Button onClick={openCreateModal} className="w-full sm:w-auto shrink-0" disabled={atLimit}>
+        <Button onClick={openCreateModal} className="w-full sm:w-auto shrink-0 max-lg:min-h-11" disabled={atLimit}>
           <Plus className="w-4 h-4 mr-2" />
           New Question
         </Button>
@@ -285,7 +285,7 @@ export default function IntakeClient() {
                   <button
                     onClick={() => moveQuestion(question.id, 'up')}
                     disabled={index === 0}
-                    className={`p-1 rounded transition-colors ${
+                    className={`p-1 max-lg:p-3.5 max-lg:-m-2.5 rounded transition-colors ${
                       index === 0
                         ? 'text-gray-400 dark:text-gray-600 cursor-not-allowed'
                         : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10'
@@ -298,7 +298,7 @@ export default function IntakeClient() {
                   <button
                     onClick={() => moveQuestion(question.id, 'down')}
                     disabled={index === questions.length - 1}
-                    className={`p-1 rounded transition-colors ${
+                    className={`p-1 max-lg:p-3.5 max-lg:-m-2.5 rounded transition-colors ${
                       index === questions.length - 1
                         ? 'text-gray-400 dark:text-gray-600 cursor-not-allowed'
                         : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10'
@@ -314,14 +314,14 @@ export default function IntakeClient() {
                   <button
                     onClick={() => moveQuestion(question.id, 'up')}
                     disabled={index === 0}
-                    className={`p-1.5 rounded ${index === 0 ? 'text-gray-400 dark:text-gray-600' : 'text-gray-500 dark:text-gray-400'}`}
+                    className={`p-3.5 -my-2 rounded ${index === 0 ? 'text-gray-400 dark:text-gray-600' : 'text-gray-500 dark:text-gray-400'}`}
                   >
                     <ChevronUp className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => moveQuestion(question.id, 'down')}
                     disabled={index === questions.length - 1}
-                    className={`p-1.5 rounded ${index === questions.length - 1 ? 'text-gray-400 dark:text-gray-600' : 'text-gray-500 dark:text-gray-400'}`}
+                    className={`p-3.5 -my-2 rounded ${index === questions.length - 1 ? 'text-gray-400 dark:text-gray-600' : 'text-gray-500 dark:text-gray-400'}`}
                   >
                     <ChevronDown className="w-4 h-4" />
                   </button>
@@ -333,7 +333,7 @@ export default function IntakeClient() {
                     <h3 className="font-semibold text-gray-900 dark:text-white">{question.prompt}</h3>
                     <button
                       onClick={() => toggleActive(question)}
-                      className={`text-xs px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                      className={`relative max-lg:before:absolute max-lg:before:-inset-x-1 max-lg:before:-inset-y-3 text-xs px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
                         question.is_active
                           ? 'bg-green-500/20 text-green-400 border border-green-500/30 hover:bg-green-500/30'
                           : 'bg-gray-500/20 text-gray-400 border border-gray-500/30 hover:bg-gray-500/30'
@@ -362,7 +362,7 @@ export default function IntakeClient() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="text-gray-500 dark:text-gray-400"
+                    className="max-lg:min-h-11 text-gray-500 dark:text-gray-400"
                     onClick={() => openEditModal(question)}
                   >
                     Edit
@@ -370,7 +370,7 @@ export default function IntakeClient() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="text-red-400 hover:bg-red-500/10"
+                    className="max-lg:min-h-11 max-lg:min-w-11 text-red-400 hover:bg-red-500/10"
                     onClick={() => handleDelete(question.id)}
                     aria-label="Delete question"
                   >
