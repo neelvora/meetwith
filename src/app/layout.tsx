@@ -34,7 +34,7 @@ export default function RootLayout({
       <body className={`${inter.variable} ${plusJakarta.variable} font-sans antialiased bg-background text-foreground min-h-screen`}>
         <Providers>
           <Navbar />
-          <main className="pt-16">
+          <main className="[nav+&]:pt-16">
             {children}
           </main>
           <FeedbackButton />
