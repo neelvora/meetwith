@@ -350,6 +350,7 @@ export default function SettingsClient({ initialProfile }: Props) {
 
           <div className="flex justify-end">
             <Button 
+              className="max-lg:min-h-11"
               onClick={() => saveSection('profile')} 
               disabled={
                 saving === 'profile' || 
@@ -392,7 +393,7 @@ export default function SettingsClient({ initialProfile }: Props) {
                 <button
                   key={color.name}
                   onClick={() => setProfile(prev => ({ ...prev, brand_color: color.name }))}
-                  className={`w-10 h-10 rounded-lg ring-2 ring-offset-2 ring-offset-white dark:ring-offset-gray-900 transition-all ${
+                  className={`w-10 h-10 max-lg:w-11 max-lg:h-11 rounded-lg ring-2 ring-offset-2 ring-offset-white dark:ring-offset-gray-900 transition-all ${
                     profile.brand_color === color.name ? 'ring-gray-900 dark:ring-white' : 'ring-transparent'
                   } hover:ring-gray-400 dark:hover:ring-white/50`}
                   style={{ backgroundColor: color.value }}
@@ -422,7 +423,7 @@ export default function SettingsClient({ initialProfile }: Props) {
           />
 
           <div className="flex justify-end">
-            <Button onClick={() => saveSection('branding')} disabled={saving === 'branding'}>
+            <Button className="max-lg:min-h-11" onClick={() => saveSection('branding')} disabled={saving === 'branding'}>
               {saving === 'branding' ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -456,7 +457,7 @@ export default function SettingsClient({ initialProfile }: Props) {
               </p>
             </div>
             <Link href="/dashboard/calendars">
-              <Button variant="secondary" className="w-full sm:w-auto">
+              <Button variant="secondary" className="w-full sm:w-auto max-lg:min-h-11">
                 <span>Manage Calendars</span>
                 <ExternalLink className="w-4 h-4 ml-2" />
               </Button>
@@ -471,7 +472,7 @@ export default function SettingsClient({ initialProfile }: Props) {
               </p>
             </div>
             <Link href="/dashboard/availability">
-              <Button variant="secondary" className="w-full sm:w-auto">
+              <Button variant="secondary" className="w-full sm:w-auto max-lg:min-h-11">
                 <span>Set Availability</span>
                 <ExternalLink className="w-4 h-4 ml-2" />
               </Button>
@@ -510,7 +511,7 @@ export default function SettingsClient({ initialProfile }: Props) {
               </div>
               <button 
                 onClick={() => toggleNotification(item.key)}
-                className={`w-12 h-7 rounded-full transition-all relative shrink-0 self-end sm:self-auto ${
+                className={`w-12 h-7 rounded-full transition-all relative max-lg:before:absolute max-lg:before:inset-x-0 max-lg:before:-inset-y-2 shrink-0 self-end sm:self-auto ${
                   profile.notifications[item.key] ? 'bg-violet-500' : 'bg-gray-300 dark:bg-gray-700'
                 }`}
               >
@@ -524,7 +525,7 @@ export default function SettingsClient({ initialProfile }: Props) {
           ))}
 
           <div className="flex justify-end pt-4">
-            <Button onClick={() => saveSection('notifications')} disabled={saving === 'notifications'}>
+            <Button className="max-lg:min-h-11" onClick={() => saveSection('notifications')} disabled={saving === 'notifications'}>
               {saving === 'notifications' ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -552,7 +553,7 @@ export default function SettingsClient({ initialProfile }: Props) {
             </div>
             <Button 
               variant="secondary" 
-              className="text-red-400 border-red-500/30 hover:bg-red-500/10 w-full sm:w-auto"
+              className="max-lg:min-h-11 text-red-400 border-red-500/30 hover:bg-red-500/10 w-full sm:w-auto"
               onClick={() => setShowDeleteModal(true)}
             >
               Delete Account
