@@ -305,7 +305,7 @@ export default function BookingClient({
                 <button
                   type="button"
                   onClick={handleIntakeBack}
-                  className="flex items-center gap-1 text-gray-400 hover:text-white transition-colors"
+                  className="flex items-center gap-1 min-h-11 text-gray-400 hover:text-white transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   Back
@@ -314,7 +314,7 @@ export default function BookingClient({
               <button
                 type="button"
                 onClick={showAllServices}
-                className="text-violet-400 hover:text-violet-300 transition-colors"
+                className="min-h-11 text-violet-400 hover:text-violet-300 transition-colors"
               >
                 Skip the questions and see every service
               </button>
@@ -329,7 +329,7 @@ export default function BookingClient({
               <button
                 type="button"
                 onClick={handleSuggestionBack}
-                className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+                className="p-3 rounded-lg hover:bg-white/10 transition-colors"
                 aria-label="Back to the questions"
               >
                 <ArrowLeft className="w-5 h-5 text-gray-400" />
@@ -341,14 +341,14 @@ export default function BookingClient({
               onSelect={(eventType) => handleSelectEventType(eventType, 'suggestion')}
             />
             <p className="text-sm text-gray-300" data-testid="suggestion-reason">{suggestion.reason}</p>
-            <Button className="w-full" onClick={() => handleSelectEventType(suggestion.eventType, 'suggestion')}>
+            <Button className="w-full min-h-11" onClick={() => handleSelectEventType(suggestion.eventType, 'suggestion')}>
               Book this
             </Button>
             <div className="text-center">
               <button
                 type="button"
                 onClick={showAllServices}
-                className="text-sm text-violet-400 hover:text-violet-300 transition-colors"
+                className="min-h-11 text-sm text-violet-400 hover:text-violet-300 transition-colors"
               >
                 See all services
               </button>
@@ -357,7 +357,7 @@ export default function BookingClient({
               <button
                 type="button"
                 onClick={() => startInquiry('suggestion')}
-                className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
+                className="min-h-11 text-violet-400 hover:text-violet-300 underline underline-offset-2"
               >
                 Rather not book a time? Ask us to get in touch instead.
               </button>
@@ -381,7 +381,7 @@ export default function BookingClient({
                 <button
                   type="button"
                   onClick={restartIntake}
-                  className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
+                  className="min-h-11 text-violet-400 hover:text-violet-300 underline underline-offset-2"
                 >
                   Not sure which one? Answer the questions instead
                 </button>
@@ -391,7 +391,7 @@ export default function BookingClient({
               <button
                 type="button"
                 onClick={() => startInquiry('select-event')}
-                className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
+                className="min-h-11 text-violet-400 hover:text-violet-300 underline underline-offset-2"
               >
                 Not ready to book? Ask us to get in touch instead.
               </button>
@@ -422,7 +422,7 @@ export default function BookingClient({
               <button
                 type="button"
                 onClick={showAllServices}
-                className="text-sm text-violet-400 hover:text-violet-300 underline underline-offset-2"
+                className="min-h-11 text-sm text-violet-400 hover:text-violet-300 underline underline-offset-2"
               >
                 Back to the services
               </button>

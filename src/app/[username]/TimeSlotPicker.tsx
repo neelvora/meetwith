@@ -181,7 +181,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
     <div className="flex items-center gap-4">
       <button
         onClick={onBack}
-        className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+        className="p-3 rounded-lg hover:bg-white/10 transition-colors"
         aria-label="Back"
       >
         <ChevronLeft className="w-5 h-5 text-gray-400" />
@@ -222,7 +222,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
       <div className="relative">
         <button
           onClick={() => setShowTimezoneDropdown(!showTimezoneDropdown)}
-          className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors text-sm text-gray-300 w-full sm:w-auto"
+          className="flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors text-sm text-gray-300 w-full sm:w-auto"
         >
           <Globe className="w-4 h-4 text-violet-400" />
           <span className="flex-1 text-left">{getTimezoneLabel()}</span>
@@ -238,7 +238,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
                   setShowTimezoneDropdown(false)
                   setSelectedSlot(null)
                 }}
-                className={`w-full text-left px-4 py-2.5 text-sm hover:bg-white/10 transition-colors ${
+                className={`w-full min-h-11 text-left px-4 py-2.5 text-sm hover:bg-white/10 transition-colors ${
                   timezone === tz.value ? 'text-violet-400 bg-violet-500/10' : 'text-gray-300'
                 }`}
               >
@@ -254,7 +254,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
         <button
           onClick={goToPreviousWeek}
           disabled={!canGoPrevious}
-          className="p-2 rounded-lg hover:bg-white/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          className="p-3 rounded-lg hover:bg-white/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
           aria-label="Previous week"
         >
           <ChevronLeft className="w-5 h-5 text-gray-400" />
@@ -264,7 +264,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
         </span>
         <button
           onClick={goToNextWeek}
-          className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+          className="p-3 rounded-lg hover:bg-white/10 transition-colors"
           aria-label="Next week"
         >
           <ChevronRight className="w-5 h-5 text-gray-400" />
@@ -286,7 +286,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
         {weekDays.map((day) => {
           const dateKey = getDateKey(day)
           const daySlots = slots[dateKey] || []
@@ -398,7 +398,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
                 {formatTime(selectedSlot.start)} - {formatTime(selectedSlot.end)}
               </p>
             </div>
-            <Button onClick={handleConfirm} className="w-full sm:w-auto">
+            <Button onClick={handleConfirm} className="w-full sm:w-auto min-h-11">
               <Check className="w-4 h-4 mr-2" />
               Confirm
             </Button>

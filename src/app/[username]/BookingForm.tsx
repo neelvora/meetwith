@@ -123,7 +123,7 @@ export default function BookingForm({
       <div className="flex items-center gap-4">
         <button
           onClick={onBack}
-          className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+          className="p-3 rounded-lg hover:bg-white/10 transition-colors"
           aria-label="Back"
         >
           <ArrowLeft className="w-5 h-5 text-gray-400" />
@@ -219,7 +219,7 @@ export default function BookingForm({
 
         <TurnstileWidget onVerify={setTurnstileToken} handleRef={turnstileRef} />
 
-        <Button type="submit" disabled={loading} className="w-full">
+        <Button type="submit" disabled={loading} className="w-full min-h-11">
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
