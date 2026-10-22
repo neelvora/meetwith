@@ -92,7 +92,7 @@ export default function InquiriesClient({ inquiries: initialInquiries, timezone 
     }
   }
 
-  const buttonClass = 'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-colors text-sm font-medium disabled:opacity-50'
+  const buttonClass = 'inline-flex items-center justify-center gap-2 px-4 py-2 max-lg:min-h-11 rounded-lg transition-colors text-sm font-medium disabled:opacity-50'
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 sm:pb-8">
@@ -108,7 +108,7 @@ export default function InquiriesClient({ inquiries: initialInquiries, timezone 
           <button
             key={key}
             onClick={() => setFilter(key)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+            className={`px-4 py-2 max-lg:min-h-11 rounded-lg text-sm font-medium transition-all ${
               filter === key
                 ? 'bg-violet-500 text-white'
                 : 'bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10 hover:text-gray-900 dark:hover:text-white'
@@ -166,7 +166,7 @@ export default function InquiriesClient({ inquiries: initialInquiries, timezone 
                         <div className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
                           <ChannelIcon className="w-4 h-4 text-violet-500 dark:text-violet-400 shrink-0" />
                           <span className="shrink-0">{channelLabel(inquiry.contactPreference)}:</span>
-                          <a href={contactHref(inquiry)} className="text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 truncate">
+                          <a href={contactHref(inquiry)} className="max-lg:py-3 max-lg:-my-3 text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 truncate">
                             {detail}
                           </a>
                         </div>
@@ -177,7 +177,7 @@ export default function InquiriesClient({ inquiries: initialInquiries, timezone 
                         {inquiry.contactPreference !== 'email' && inquiry.email && (
                           <div className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
                             <Mail className="w-4 h-4 text-violet-500 dark:text-violet-400 shrink-0" />
-                            <a href={`mailto:${inquiry.email}`} className="text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 truncate">
+                            <a href={`mailto:${inquiry.email}`} className="max-lg:py-3 max-lg:-my-3 text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 truncate">
                               {inquiry.email}
                             </a>
                           </div>
