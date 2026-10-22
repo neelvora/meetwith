@@ -152,7 +152,7 @@ export default function InquiriesClient({ inquiries: initialInquiries, timezone 
 
             return (
               <Card key={inquiry.id} variant="glass" className={inquiry.status === 'closed' ? 'opacity-60' : ''}>
-                <CardContent className="p-4 sm:p-6">
+                <CardContent>
                   <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mb-3">

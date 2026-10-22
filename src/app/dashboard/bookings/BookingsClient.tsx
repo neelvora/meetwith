@@ -213,7 +213,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
         <div className="space-y-4">
           {[1, 2, 3].map(i => (
             <Card key={i} variant="glass">
-              <CardContent className="p-6">
+              <CardContent>
                 <div className="animate-pulse">
                   <div className="flex items-center gap-4 mb-4">
                     <div className="h-6 w-32 bg-gray-200 dark:bg-white/10 rounded" />
@@ -266,7 +266,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                 variant="glass" 
                 className={`transition-all ${cancelled ? 'opacity-60' : ''} ${hasSyncIssue && !cancelled ? 'border-amber-500/30' : ''} ${!cancelled && !past ? 'hover:border-white/20' : ''}`}
               >
-                <CardContent className="p-4 sm:p-6">
+                <CardContent>
                   {awaitingPayment && (
                     <div className="flex items-center gap-3 p-3 rounded-lg bg-violet-500/10 border border-violet-500/30 mb-4">
                       <Clock className="w-5 h-5 text-violet-400 shrink-0" />
