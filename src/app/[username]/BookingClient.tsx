@@ -137,6 +137,12 @@ export default function BookingClient({
     }
   }, [username, eventTypes.length, ref])
 
+  // Each step opens at the top, so its heading and Back button are not left
+  // scrolled under the nav from the step before
+  useEffect(() => {
+    if (window.scrollY > 0) window.scrollTo(0, 0)
+  }, [step])
+
   function handleSelectEventType(eventType: EventType, from: 'select-event' | 'suggestion' = 'select-event') {
     setSelectedEventType(eventType)
     setCameFrom(from)
