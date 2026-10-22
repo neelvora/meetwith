@@ -18,7 +18,7 @@ interface PaidBookingStatusProps {
   initialState: PaidBookingState
   initialMeetLink: string | null
   initialCalendarInvite: boolean
-  eventType: { name: string; duration: number }
+  eventType: { name: string; duration: number; locationType?: string; locationValue?: string }
   selectedSlot: { start: string; end: string; timezone?: string }
   attendeeName: string
   attendeeEmail: string

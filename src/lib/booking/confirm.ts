@@ -7,6 +7,7 @@ import { trackBookingEvent } from '@/lib/analytics'
 import { generateAndStoreFollowUp } from '@/lib/ai/followUp'
 import { sendWebhook, buildBookingCreatedPayload } from '@/lib/webhooks'
 import { decryptToken } from '@/lib/crypto'
+import { describeLocation } from '@/lib/location'
 import type { CalendarAccount } from '@/types'
 
 export interface ConfirmHost {
@@ -60,14 +61,19 @@ async function loadServiceDetails(db: SupabaseClient, eventTypeId?: string | nul
   if (!eventTypeId) return null
   const { data, error } = await db
     .from('event_types')
-    .select('deliverable, delivery_time')
+    .select('deliverable, delivery_time, location_type, location_value')
     .eq('id', eventTypeId)
     .maybeSingle()
   if (error) {
     console.error('Error loading service details for the confirmation:', error)
     return null
   }
-  return data as { deliverable?: string | null; delivery_time?: string | null } | null
+  return data as {
+    deliverable?: string | null
+    delivery_time?: string | null
+    location_type?: string | null
+    location_value?: string | null
+  } | null
 }
 
 /** What the buyer paid, from the succeeded payment on the booking. */
@@ -212,6 +218,7 @@ export async function finalizeBooking(
     timezone: host.timezone || 'America/Chicago',
     attendeeTimezone: booking.attendee_timezone || null,
     meetLink,
+    location: service ? describeLocation(service.location_type, service.location_value) : null,
     notes: booking.notes || undefined,
     bookingId: booking.id,
     calendarInvite: Boolean(calendarEventId),

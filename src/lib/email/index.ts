@@ -23,6 +23,8 @@ interface BookingDetails {
   /** The visitor's timezone, used in the visitor's email when known */
   attendeeTimezone?: string | null
   meetLink?: string
+  /** Where the meeting happens, in the visitor's words, e.g. "Phone call" */
+  location?: string | null
   notes?: string
   bookingId: string
   /** True only when a calendar event was created for the booking */
@@ -124,6 +126,7 @@ export function attendeeConfirmationEmail(details: BookingDetails): string {
                     <p style="${paragraph}">Hi ${escapeHtml(details.attendeeName)},</p>
                     <p style="${paragraph}">You are booked. ${escapeHtml(details.eventName)} on ${escapeHtml(day)} at ${escapeHtml(time)} (${escapeHtml(zone)}).</p>
                     ${paid ? `<p style="${paragraph}">Paid: ${escapeHtml(paid)}.</p>` : ''}
+                    ${details.location ? `<p style="${paragraph}">Location: ${escapeHtml(details.location)}.</p>` : ''}
                     <p style="${paragraph}">${details.calendarInvite
                       ? 'A calendar invitation is on its way to this address.'
                       : 'We will send the meeting details to this address before the time.'}</p>

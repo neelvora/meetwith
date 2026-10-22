@@ -38,7 +38,7 @@ export default async function PaidBookingPage({ params, searchParams }: PaidBook
       id,
       bookings!payments_booking_id_fkey (
         id, status, start_time, end_time, duration_minutes, attendee_name, attendee_email,
-        attendee_timezone, location, external_event_id, event_types (name)
+        attendee_timezone, location, external_event_id, event_types (name, location_type, location_value)
       )
     `)
     .eq('booking_id', bookingId)
@@ -57,7 +57,7 @@ export default async function PaidBookingPage({ params, searchParams }: PaidBook
     attendee_timezone: string | null
     location: string | null
     external_event_id: string | null
-    event_types: { name: string } | null
+    event_types: { name: string; location_type: string | null; location_value: string | null } | null
   } | null
 
   if (!payment || !booking) {
@@ -75,7 +75,12 @@ export default async function PaidBookingPage({ params, searchParams }: PaidBook
       initialState={paidBookingState(booking)}
       initialMeetLink={booking.location}
       initialCalendarInvite={Boolean(booking.external_event_id)}
-      eventType={{ name: booking.event_types?.name || 'Meeting', duration: booking.duration_minutes }}
+      eventType={{
+        name: booking.event_types?.name || 'Meeting',
+        duration: booking.duration_minutes,
+        locationType: booking.event_types?.location_type || undefined,
+        locationValue: booking.event_types?.location_value || undefined,
+      }}
       selectedSlot={{
         start: booking.start_time,
         end: booking.end_time,

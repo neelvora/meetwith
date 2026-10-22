@@ -1,10 +1,12 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { ArrowLeft, Loader2, CheckCircle, Calendar, Clock, Video, User, Mail, CreditCard } from 'lucide-react'
+import { ArrowLeft, Loader2, CheckCircle, Calendar, Clock, User, Mail, CreditCard } from 'lucide-react'
 import { Button, Card, CardContent, Input } from '@/components/ui'
 import { TurnstileWidget, type TurnstileHandle } from '@/components/TurnstileWidget'
 import { describeServicePrice } from '@/lib/payments/price'
+import { describePublicLocation, isGoogleMeet } from '@/lib/location'
+import { LocationIcon } from './EventTypeCard'
 
 interface BookingFormProps {
   username: string
@@ -12,6 +14,8 @@ interface BookingFormProps {
     id: string
     name: string
     duration: number
+    locationType?: string
+    locationValue?: string
     isPaid?: boolean
     priceCents?: number | null
     currency?: string
@@ -143,8 +147,9 @@ export default function BookingForm({
               {eventType.duration} minutes
             </div>
             <div className="flex items-center gap-2 text-gray-400">
-              <Video className="w-4 h-4" />
-              Google Meet (link will be provided)
+              <LocationIcon locationType={eventType.locationType} className="w-4 h-4" />
+              {describePublicLocation(eventType.locationType, eventType.locationValue)}
+              {isGoogleMeet(eventType.locationType) && ' (link will be provided)'}
             </div>
             {price && (
               <div className="flex items-center gap-2 text-white font-medium" data-testid="checkout-price">

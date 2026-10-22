@@ -21,6 +21,7 @@ export interface EventType {
   duration: number
   color: string
   locationType?: string
+  locationValue?: string
   isPaid?: boolean
   priceCents?: number | null
   currency?: string

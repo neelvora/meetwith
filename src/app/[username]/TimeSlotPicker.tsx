@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { ChevronLeft, ChevronRight, Clock, Video, Loader2, Check, Globe, ChevronDown } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clock, Loader2, Check, Globe, ChevronDown } from 'lucide-react'
 import { Button, Card, CardContent } from '@/components/ui'
+import { describePublicLocation } from '@/lib/location'
+import { LocationIcon } from './EventTypeCard'
 
 interface TimeSlot {
   start: string
@@ -20,6 +22,8 @@ interface TimeSlotPickerProps {
     slug: string
     name: string
     duration: number
+    locationType?: string
+    locationValue?: string
   }
   onBack: () => void
   onBook: (slot: { date: string; start: string; end: string; timezone: string }) => void
@@ -187,8 +191,8 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
           <Clock className="w-4 h-4" />
           {eventType.duration} min
           <span className="mx-1">•</span>
-          <Video className="w-4 h-4" />
-          Google Meet
+          <LocationIcon locationType={eventType.locationType} className="w-4 h-4" />
+          {describePublicLocation(eventType.locationType, eventType.locationValue)}
         </p>
       </div>
     </div>

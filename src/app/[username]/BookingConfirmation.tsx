@@ -2,6 +2,8 @@
 
 import { CheckCircle, Calendar, Clock, Video, Mail, ExternalLink, Download } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui'
+import { describeLocation, isGoogleMeet } from '@/lib/location'
+import { LocationIcon } from './EventTypeCard'
 
 interface BookingConfirmationProps {
   booking: {
@@ -11,6 +13,8 @@ interface BookingConfirmationProps {
   eventType: {
     name: string
     duration: number
+    locationType?: string
+    locationValue?: string
   }
   selectedSlot: {
     start: string
@@ -113,7 +117,13 @@ export default function BookingConfirmation({
               <Clock className="w-5 h-5 text-violet-400" />
               {eventType.duration} minutes
             </div>
-            {(booking.meetLink || calendarInvite) && (
+            {!isGoogleMeet(eventType.locationType) && (
+              <div className="flex items-center gap-3 text-gray-300">
+                <LocationIcon locationType={eventType.locationType} className="w-5 h-5 text-violet-400" />
+                {describeLocation(eventType.locationType, eventType.locationValue)}
+              </div>
+            )}
+            {isGoogleMeet(eventType.locationType) && (booking.meetLink || calendarInvite) && (
               <div className="flex items-center gap-3 text-gray-300">
                 <Video className="w-5 h-5 text-violet-400" />
                 {booking.meetLink ? (

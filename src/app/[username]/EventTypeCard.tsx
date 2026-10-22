@@ -3,6 +3,7 @@
 import { Clock, Video, Phone, MapPin, Package, Timer } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui'
 import { describeServicePrice } from '@/lib/payments/price'
+import { describePublicLocation } from '@/lib/location'
 import type { EventType } from './BookingClient'
 
 // Color name to hex mapping (matches EventTypesClient.tsx)
@@ -16,6 +17,12 @@ const COLOR_MAP: Record<string, string> = {
 
 function getColorValue(colorName: string): string {
   return COLOR_MAP[colorName] || COLOR_MAP.violet
+}
+
+export function LocationIcon({ locationType, className }: { locationType?: string | null; className?: string }) {
+  if (locationType === 'phone') return <Phone className={className} />
+  if (locationType === 'in_person' || locationType === 'custom') return <MapPin className={className} />
+  return <Video className={className} />
 }
 
 interface EventTypeCardProps {
@@ -69,15 +76,8 @@ export default function EventTypeCard({ eventType, onSelect }: EventTypeCardProp
                 {eventType.duration} min
               </span>
               <span className="flex items-center gap-1">
-                {eventType.locationType === 'phone' ? (
-                  <><Phone className="w-4 h-4" />Phone Call</>
-                ) : eventType.locationType === 'in_person' ? (
-                  <><MapPin className="w-4 h-4" />In Person</>
-                ) : eventType.locationType === 'zoom' ? (
-                  <><Video className="w-4 h-4" />Zoom</>
-                ) : (
-                  <><Video className="w-4 h-4" />Google Meet</>
-                )}
+                <LocationIcon locationType={eventType.locationType} className="w-4 h-4" />
+                {describePublicLocation(eventType.locationType, eventType.locationValue)}
               </span>
             </div>
           </div>
