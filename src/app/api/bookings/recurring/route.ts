@@ -12,6 +12,7 @@ import type { CalendarAccount, AvailabilityRule, RecurrenceConfig } from '@/type
 import { decryptToken } from '@/lib/crypto'
 import { reportEmailResult } from '@/lib/email/send'
 import { displayName, loadBusinessName } from '@/lib/branding'
+import { isPaidEventType } from '@/lib/payments/checkout'
 
 interface CreateRecurringRequest {
   eventTypeId: string
@@ -83,6 +84,14 @@ export async function POST(request: NextRequest) {
 
     if (eventTypeError || !eventType) {
       return NextResponse.json({ error: 'Event type not found' }, { status: 404 })
+    }
+
+    // A series is booked without Checkout, so a paid service cannot be one
+    if (isPaidEventType(eventType)) {
+      return NextResponse.json(
+        { error: 'Paid services cannot be booked as a repeating series. Please book a single time.' },
+        { status: 400 }
+      )
     }
 
     const userData = eventType.users as unknown as { id: string; username: string; name: string; email: string; timezone: string } | null
