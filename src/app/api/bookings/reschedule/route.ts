@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { randomBytes } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase/server'
-import { createCalendarEvent, deleteCalendarEvent, updateCalendarEvent } from '@/lib/calendar/googleClient'
+import { updateCalendarEvent } from '@/lib/calendar/googleClient'
 import { sendRescheduleEmails } from '@/lib/email'
 import { validateSlot } from '@/lib/availability/validateSlot'
 import { fetchBookedPeriods, releaseExpiredHolds } from '@/lib/booking/holds'

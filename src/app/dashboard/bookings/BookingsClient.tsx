@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { Calendar, Clock, Mail, User, Video, ExternalLink, X, Loader2, AlertTriangle, Filter, Copy, Check, Sparkles, FileText, RefreshCw, CalendarX } from 'lucide-react'
+import { Calendar, Clock, Mail, User, Video, ExternalLink, X, Loader2, AlertTriangle, Filter, Copy, Check, FileText, RefreshCw, CalendarX } from 'lucide-react'
 import { Card, CardContent, Button } from '@/components/ui'
 import { IntakeAnswers } from '@/components/IntakeAnswers'
 
@@ -41,7 +41,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [showCancelModal, setShowCancelModal] = useState<string | null>(null)
   const [filter, setFilter] = useState<FilterType>('upcoming')
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading] = useState(false)
   const [showFollowUpModal, setShowFollowUpModal] = useState<string | null>(null)
   const [copiedFollowUp, setCopiedFollowUp] = useState(false)
   const [retryingId, setRetryingId] = useState<string | null>(null)

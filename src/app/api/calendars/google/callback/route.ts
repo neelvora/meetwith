@@ -23,11 +23,9 @@ export async function GET(request: NextRequest) {
   }
 
   // Decode state to get user ID and email
-  let googleUserId: string
   let userEmail: string | undefined
   try {
     const decoded = JSON.parse(Buffer.from(state, 'base64').toString())
-    googleUserId = decoded.userId
     userEmail = decoded.userEmail
     
     // Check timestamp to prevent replay attacks (30 min window)
@@ -69,7 +67,6 @@ export async function GET(request: NextRequest) {
 
     // Check granted scopes - users can uncheck permissions in granular consent
     const grantedScopes = tokens.scope || ''
-    const hasCalendarReadScope = grantedScopes.includes('calendar.readonly') || grantedScopes.includes('calendar.events')
     const hasCalendarWriteScope = grantedScopes.includes('calendar.events')
     
     // If user didn't grant calendar write permission, redirect with warning

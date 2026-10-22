@@ -25,7 +25,7 @@ interface SavedCalendar {
 }
 
 export default function CalendarManager() {
-  const { data: session, status } = useSession()
+  const { status } = useSession()
   const searchParams = useSearchParams()
   const accountsRef = useRef<HTMLDivElement>(null)
   const [accounts, setAccounts] = useState<CalendarAccountSummary[]>([])

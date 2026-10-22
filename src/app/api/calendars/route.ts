@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json()
-  const { calendarId, calendarName, backgroundColor, includeInAvailability = true } = body
+  const { calendarId, calendarName, includeInAvailability = true } = body
 
   if (!calendarId) {
     return NextResponse.json({ error: 'Calendar ID required' }, { status: 400 })

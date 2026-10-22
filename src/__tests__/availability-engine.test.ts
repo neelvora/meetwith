@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { computeAvailableSlots } from '@/lib/availability/computeSlots'
 import type { AvailabilityRule, CalendarAccount } from '@/types'
 
@@ -287,7 +287,7 @@ describe('Availability Engine - computeAvailableSlots', () => {
       const startDate = new Date('2025-12-08T00:00:00.000Z')
       const endDate = new Date('2025-12-08T23:59:59.000Z')
 
-      const slots = await computeAvailableSlots({
+      await computeAvailableSlots({
         userId: 'test-user',
         calendarAccounts: [calendarAccount],
         availabilityRules: rules,

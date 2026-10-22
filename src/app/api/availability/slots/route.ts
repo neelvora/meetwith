@@ -45,7 +45,6 @@ export async function GET(request: NextRequest) {
   let timezone = 'America/Chicago'
 
   // If username provided, fetch that user's data (public booking page)
-  let userId: string | null = null
   let dailyLimit = 0
   let bufferTime = 0
   let minNotice = 4
@@ -63,7 +62,6 @@ export async function GET(request: NextRequest) {
       .single()
 
     if (user) {
-      userId = user.id
       timezone = user.timezone || 'America/Chicago'
       
       // Get their calendar accounts

@@ -205,7 +205,7 @@ export default function EventTypesClient({ username }: Props) {
       await fetchEventTypes()
       setNotification({ type: 'success', message: 'Event type deleted!' })
       setTimeout(() => setNotification(null), 3000)
-    } catch (error) {
+    } catch {
       setNotification({ type: 'error', message: 'Failed to delete event type' })
     }
   }
@@ -223,7 +223,7 @@ export default function EventTypesClient({ username }: Props) {
       }
 
       await fetchEventTypes()
-    } catch (error) {
+    } catch {
       setNotification({ type: 'error', message: 'Failed to update event type' })
     }
   }

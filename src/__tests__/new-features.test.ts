@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { computeAvailableSlots } from '@/lib/availability/computeSlots'
 
 // Helper to get a date range for next week (starting next Sunday)

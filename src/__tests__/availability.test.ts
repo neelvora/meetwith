@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 
 /**
  * Comprehensive test suite for MeetWith Scheduling Application
@@ -60,11 +60,6 @@ describe('Timezone Utilities', () => {
       // 1. Know that Chicago is UTC-6 in December (CST)
       // 2. So 9:00 AM Chicago = 15:00 UTC
       
-      // This is the CORRECT way to create a time in a specific timezone
-      const chicagoTime = new Date(
-        new Date('2025-12-08').toLocaleString('en-US', { timeZone: 'America/Chicago' })
-      )
-      
       // The problem: JavaScript Date doesn't have native timezone support
       // We need to calculate the offset manually or use a library
       
@@ -93,10 +88,6 @@ describe('Slot Generation', () => {
       // Given: Availability 9:00 AM - 5:00 PM Chicago
       // Duration: 30 minutes
       // Expected: 16 slots (8 hours / 30 min = 16)
-      
-      const availabilityStart = '09:00'
-      const availabilityEnd = '17:00'
-      const slotDuration = 30
       
       const expectedSlotCount = (17 - 9) * 2 // 8 hours * 2 slots per hour
       expect(expectedSlotCount).toBe(16)
@@ -129,7 +120,6 @@ describe('Slot Generation', () => {
       // Bug behavior:
       // - First slot: 9:00 UTC (which is 3:00 AM Chicago!)
       
-      const firstSlotChicago = '09:00'
       const chicagoOffset = -6 // CST
       const expectedFirstSlotUtcHour = 9 - chicagoOffset // 9 - (-6) = 15
       

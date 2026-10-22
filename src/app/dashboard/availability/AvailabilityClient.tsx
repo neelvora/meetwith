@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Clock, Plus, Check, Trash2, Loader2, Copy, RotateCcw, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
+import { Clock, Check, Loader2, Copy, RotateCcw, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button, Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
