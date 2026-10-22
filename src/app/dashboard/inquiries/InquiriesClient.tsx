@@ -95,7 +95,7 @@ export default function InquiriesClient({ inquiries: initialInquiries, timezone 
   const buttonClass = 'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-colors text-sm font-medium disabled:opacity-50'
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 sm:pb-8">
       <div className="mb-8">
         <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-2">Inquiries</h1>
         <p className="text-gray-600 dark:text-gray-400">
