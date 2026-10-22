@@ -248,7 +248,7 @@ export default function BookingClient({
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 pt-4 sm:pt-0">
-      <div className="max-w-xl mx-auto px-4 py-6 sm:py-16">
+      <div className="max-w-xl mx-auto px-4 pt-6 pb-24 sm:py-16">
         {/* Profile Header - always visible */}
         <div className="text-center mb-6 sm:mb-8">
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 mx-auto mb-3 sm:mb-4 flex items-center justify-center text-xl sm:text-2xl font-bold text-white overflow-hidden">
