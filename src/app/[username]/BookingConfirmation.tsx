@@ -107,25 +107,25 @@ export default function BookingConfirmation({
           <p className="text-sm text-gray-500 mb-4">with {hostName}</p>
           <div className="space-y-3 text-left">
             <div className="flex items-start gap-3 text-gray-300">
-              <Calendar className="w-5 h-5 text-violet-400 mt-0.5" />
+              <Calendar className="w-5 h-5 shrink-0 text-violet-400 mt-0.5" />
               <div>
                 <div>{formatDateTime(selectedSlot.start)}</div>
                 <div className="text-sm text-gray-500">{getTimezoneAbbr()}</div>
               </div>
             </div>
             <div className="flex items-center gap-3 text-gray-300">
-              <Clock className="w-5 h-5 text-violet-400" />
+              <Clock className="w-5 h-5 shrink-0 text-violet-400" />
               {eventType.duration} minutes
             </div>
             {!isGoogleMeet(eventType.locationType) && (
               <div className="flex items-center gap-3 text-gray-300">
-                <LocationIcon locationType={eventType.locationType} className="w-5 h-5 text-violet-400" />
+                <LocationIcon locationType={eventType.locationType} className="w-5 h-5 shrink-0 text-violet-400" />
                 {describeLocation(eventType.locationType, eventType.locationValue)}
               </div>
             )}
             {isGoogleMeet(eventType.locationType) && (booking.meetLink || calendarInvite) && (
               <div className="flex items-center gap-3 text-gray-300">
-                <Video className="w-5 h-5 text-violet-400" />
+                <Video className="w-5 h-5 shrink-0 text-violet-400" />
                 {booking.meetLink ? (
                   <a 
                     href={booking.meetLink} 
@@ -141,7 +141,7 @@ export default function BookingConfirmation({
               </div>
             )}
             <div className="flex items-center gap-3 text-gray-300">
-              <Mail className="w-5 h-5 text-violet-400" />
+              <Mail className="w-5 h-5 shrink-0 text-violet-400" />
               Confirmation sent to {attendeeEmail}
             </div>
           </div>
