@@ -92,6 +92,7 @@ export function FeedbackButton() {
               <button
                 onClick={() => setIsOpen(false)}
                 className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
+                aria-label="Close"
               >
                 <X className="w-5 h-5" />
               </button>

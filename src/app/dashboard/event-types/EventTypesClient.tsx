@@ -541,6 +541,7 @@ export default function EventTypesClient({ username }: Props) {
               <button 
                 onClick={() => setShowModal(false)}
                 className="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+                aria-label="Close"
               >
                 <X className="w-5 h-5" />
               </button>

@@ -471,6 +471,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                     setCopiedFollowUp(false)
                   }}
                   className="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+                  aria-label="Close"
                 >
                   <X className="w-5 h-5" />
                 </button>

@@ -388,6 +388,7 @@ export default function CalendarManager() {
           <button 
             onClick={() => setNotification(null)}
             className="ml-auto text-current opacity-70 hover:opacity-100"
+            aria-label="Dismiss"
           >
             ×
           </button>
