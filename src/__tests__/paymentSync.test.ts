@@ -140,6 +140,46 @@ describe('payment status page when the webhook is missing', () => {
     expect(finalizeBooking).not.toHaveBeenCalled()
   })
 
+  it('stays pending when Stripe says the session completed but is not paid yet', async () => {
+    seed([booking('bk-1')])
+    retrieveCheckoutSession.mockResolvedValue({ ...paid, payment_status: 'unpaid' })
+
+    expect((await status('bk-1')).state).toBe('pending')
+    expect(bookingRow('bk-1').status).toBe('pending')
+    expect(finalizeBooking).not.toHaveBeenCalled()
+  })
+
+  it('answers pending instead of failing when Stripe throws', async () => {
+    seed([booking('bk-1')])
+    retrieveCheckoutSession.mockRejectedValue(new Error('Stripe is down'))
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await GET(
+      new NextRequest('http://localhost:3000/api/bookings/bk-1/payment-status?session=cs_test_bk-1', {
+        headers: { 'x-forwarded-for': '203.0.113.7' },
+      }),
+      { params: Promise.resolve({ id: 'bk-1' }) }
+    )
+    errors.mockRestore()
+
+    expect(res.status).toBe(200)
+    expect((await res.json()).state).toBe('pending')
+    expect(bookingRow('bk-1').status).toBe('pending')
+  })
+
+  it('reports confirmed when the booking was confirmed but sending the confirmation failed', async () => {
+    seed([booking('bk-1')])
+    retrieveCheckoutSession.mockResolvedValue(paid)
+    finalizeBooking.mockRejectedValue(new Error('Email provider down'))
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const state = (await status('bk-1')).state
+    errors.mockRestore()
+
+    expect(state).toBe('confirmed')
+    expect(bookingRow('bk-1').status).toBe('confirmed')
+  })
+
   it('reports released once Stripe says the session closed unpaid', async () => {
     seed([booking('bk-1')])
     retrieveCheckoutSession.mockResolvedValue(expiredUnpaid)

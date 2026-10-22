@@ -48,8 +48,14 @@ export async function GET(
   }
 
   if (booking.status === 'pending' && waitedForWebhook(booking.created_at)) {
-    const synced = await syncPendingPayment(db, booking.id)
-    if (synced === 'confirmed' || synced === 'released') {
+    try {
+      const synced = await syncPendingPayment(db, booking.id)
+      if (synced === 'confirmed' || synced === 'released') {
+        booking = (await loadBooking()) || booking
+      }
+    } catch (error) {
+      // The page polls again; report whatever the booking now says
+      console.error(`Could not settle booking ${booking.id} from Stripe:`, error)
       booking = (await loadBooking()) || booking
     }
   }
