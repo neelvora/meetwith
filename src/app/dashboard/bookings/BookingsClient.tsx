@@ -189,7 +189,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
           <button
             key={key}
             onClick={() => setFilter(key)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+            className={`px-4 py-2 max-lg:min-h-11 rounded-lg text-sm font-medium transition-all ${
               filter === key
                 ? key === 'sync-issues' ? 'bg-amber-500 text-white' : 'bg-violet-500 text-white'
                 : highlight && filterCounts[key] > 0
@@ -300,7 +300,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                       <button
                         onClick={() => handleRetrySync(booking.id)}
                         disabled={retryingId === booking.id}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-white text-sm font-medium hover:bg-amber-600 transition-colors disabled:opacity-50 shrink-0"
+                        className="flex items-center gap-1.5 px-3 py-1.5 max-lg:min-h-11 rounded-lg bg-amber-500 text-white text-sm font-medium hover:bg-amber-600 transition-colors disabled:opacity-50 shrink-0"
                       >
                         {retryingId === booking.id ? (
                           <>
@@ -374,7 +374,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                             href={booking.location}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-violet-500/20 text-violet-400 hover:bg-violet-500/30 transition-colors text-sm font-medium"
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2 max-lg:min-h-11 rounded-lg bg-violet-500/20 text-violet-400 hover:bg-violet-500/30 transition-colors text-sm font-medium"
                           >
                             <Video className="w-4 h-4" />
                             Join Meet
@@ -383,7 +383,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                         )}
                         <button
                           onClick={() => setShowCancelModal(booking.id)}
-                          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors text-sm font-medium"
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2 max-lg:min-h-11 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors text-sm font-medium"
                         >
                           <X className="w-4 h-4" />
                           Cancel
@@ -396,7 +396,7 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                       <div className="flex flex-col sm:flex-row gap-2 lg:flex-col lg:w-auto">
                         <button
                           onClick={() => setShowFollowUpModal(booking.id)}
-                          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-violet-500/20 text-violet-400 hover:bg-violet-500/30 transition-colors text-sm font-medium"
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2 max-lg:min-h-11 rounded-lg bg-violet-500/20 text-violet-400 hover:bg-violet-500/30 transition-colors text-sm font-medium"
                         >
                           <FileText className="w-4 h-4" />
                           View Follow-up
