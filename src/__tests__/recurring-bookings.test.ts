@@ -28,7 +28,7 @@ describe('Recurring Bookings', () => {
     it('should reject invalid recurrence type', () => {
       const config = {
         type: 'invalid' as any,
-        endType: 'count',
+        endType: 'count' as const,
         count: 4,
       }
       const result = validateRecurrenceConfig(config)

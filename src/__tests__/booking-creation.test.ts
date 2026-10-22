@@ -344,8 +344,7 @@ describe('Booking Creation Tests', () => {
         start: startTime,
         end: endTime,
         attendees: ['attendee@example.com'],
-        timeZone: 'America/Chicago',
-        createMeetLink: true,
+        conferenceDataVersion: 1,
       })
 
       expect(mockCreateCalendarEvent).toHaveBeenCalledWith(
@@ -354,7 +353,7 @@ describe('Booking Creation Tests', () => {
         expect.objectContaining({
           summary: 'Test Meeting',
           attendees: ['attendee@example.com'],
-          createMeetLink: true,
+          conferenceDataVersion: 1,
         })
       )
     })
@@ -363,7 +362,14 @@ describe('Booking Creation Tests', () => {
       mockCreateCalendarEvent.mockResolvedValue({
         id: 'event-123',
         htmlLink: 'https://calendar.google.com/event',
-        hangoutLink: 'https://meet.google.com/abc-defg-hij',
+        status: 'confirmed',
+        start: { dateTime: '2025-12-10T15:00:00.000Z' },
+        end: { dateTime: '2025-12-10T15:30:00.000Z' },
+        conferenceData: {
+          entryPoints: [
+            { entryPointType: 'video', uri: 'https://meet.google.com/abc-defg-hij' },
+          ],
+        },
       })
 
       const account: CalendarAccount = {
@@ -384,12 +390,11 @@ describe('Booking Creation Tests', () => {
         start: new Date(),
         end: new Date(),
         attendees: [],
-        timeZone: 'America/Chicago',
-        createMeetLink: true,
+        conferenceDataVersion: 1,
       })
 
-      expect(result.id).toBe('event-123')
-      expect(result.hangoutLink).toBe('https://meet.google.com/abc-defg-hij')
+      expect(result?.id).toBe('event-123')
+      expect(result?.conferenceData?.entryPoints?.[0].uri).toBe('https://meet.google.com/abc-defg-hij')
     })
   })
 })

@@ -131,7 +131,7 @@ describe('Cancellation Logic Tests', () => {
     })
 
     it('should reject empty cancellation token', () => {
-      const token = ''
+      const token: string = ''
       const isValid = token && token.length > 0
 
       expect(isValid).toBeFalsy()
@@ -203,12 +203,12 @@ describe('Cancellation Logic Tests', () => {
         startTime: new Date('2025-12-10T15:00:00.000Z'),
         endTime: new Date('2025-12-10T15:30:00.000Z'),
         timezone: 'America/Chicago',
-        cancelledBy: 'guest',
+        cancelledBy: 'attendee',
       })
 
       expect(mockSendCancellationEmails).toHaveBeenCalledWith(
         expect.objectContaining({
-          cancelledBy: 'guest',
+          cancelledBy: 'attendee',
         })
       )
     })

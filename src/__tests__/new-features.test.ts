@@ -41,10 +41,12 @@ describe('Daily Limit Feature', () => {
     const availabilityRules = [0, 1, 2, 3, 4, 5, 6].map(day => ({
       id: String(day),
       user_id: 'test-user',
+      name: 'Default',
       weekday: day,
       start_time: '09:00',
       end_time: '17:00',
       is_active: true,
+      created_at: new Date().toISOString(),
     }))
 
     // Simulate 2 bookings on each day (Mon-Fri = days 1-5)
@@ -90,10 +92,12 @@ describe('Daily Limit Feature', () => {
     const availabilityRules = [0, 1, 2, 3, 4, 5, 6].map(day => ({
       id: String(day),
       user_id: 'test-user',
+      name: 'Default',
       weekday: day,
       start_time: '09:00',
       end_time: '17:00',
       is_active: true,
+      created_at: new Date().toISOString(),
     }))
 
     // Only book day 1 (Monday) to limit
@@ -128,10 +132,12 @@ describe('Daily Limit Feature', () => {
     const availabilityRules = [0, 1, 2, 3, 4, 5, 6].map(day => ({
       id: String(day),
       user_id: 'test-user',
+      name: 'Default',
       weekday: day,
       start_time: '09:00',
       end_time: '17:00',
       is_active: true,
+      created_at: new Date().toISOString(),
     }))
 
     // Even with many bookings, should still allow more if limit is 0
@@ -168,10 +174,12 @@ describe('Buffer Times Integration', () => {
     const availabilityRules = [0, 1, 2, 3, 4, 5, 6].map(day => ({
       id: String(day),
       user_id: 'test-user',
+      name: 'Default',
       weekday: day,
       start_time: '09:00',
       end_time: '17:00',
       is_active: true,
+      created_at: new Date().toISOString(),
     }))
 
     // Should not throw when passing buffer params
