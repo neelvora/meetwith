@@ -282,9 +282,9 @@ export default function BookingsClient({ bookings: initialBookings, timezone }: 
                   )}
                   {/* Sync Issue Banner */}
                   {hasSyncIssue && !cancelled && (
-                    <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-4">
+                    <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-4">
                       <CalendarX className="w-5 h-5 text-amber-400 shrink-0" />
-                      <div className="flex-1 min-w-0">
+                      <div className="flex-1 min-w-48">
                         <p className="text-sm font-medium text-amber-300">
                           {booking.externalStatus === 'not_applicable' 
                             ? 'Not synced to Google Calendar'
