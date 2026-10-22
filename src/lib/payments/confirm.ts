@@ -3,30 +3,24 @@ import { expireCheckoutSession, retrieveCheckoutSession } from '@/lib/payments/s
 import { finalizeBooking } from '@/lib/booking/confirm'
 import { releaseHold } from '@/lib/booking/holds'
 
-export type PaidCheckoutResult = 'confirmed' | 'already' | 'not_found'
+export type PaidCheckoutResult = 'confirmed' | 'already'
 
 /**
  * Confirm the booking behind a paid Checkout session. Only a pending booking
  * moves, so a second call for the same session (a repeated webhook, or the
  * status page asking Stripe after the webhook landed) changes nothing.
- * Callers must already know Stripe reported the session paid.
+ * Callers must already know Stripe reported the session paid, and pass the
+ * booking the session was opened for.
  */
 export async function confirmPaidCheckout(
   db: SupabaseClient,
-  { sessionId, paymentIntentId, customerId }: { sessionId: string; paymentIntentId: string | null; customerId: string | null }
-): Promise<PaidCheckoutResult> {
-  const { data: payment } = await db
-    .from('payments')
-    .select('id, booking_id')
-    .eq('stripe_checkout_session_id', sessionId)
-    .maybeSingle()
-
-  const bookingId = (payment as { booking_id?: string | null } | null)?.booking_id
-  if (!bookingId) {
-    console.error(`No booking found for Checkout session ${sessionId}`)
-    return 'not_found'
+  { bookingId, sessionId, paymentIntentId, customerId }: {
+    bookingId: string
+    sessionId: string
+    paymentIntentId: string | null
+    customerId: string | null
   }
-
+): Promise<PaidCheckoutResult> {
   const { data: confirmedRows, error: confirmError } = await db
     .from('bookings')
     .update({
@@ -52,15 +46,27 @@ export async function confirmPaidCheckout(
     return 'already'
   }
 
-  await db
+  const paid = {
+    status: 'succeeded',
+    stripe_payment_intent_id: paymentIntentId,
+    stripe_customer_id: customerId,
+    completed_at: new Date().toISOString(),
+  }
+  const { data: paidRows } = await db
     .from('payments')
-    .update({
-      status: 'succeeded',
-      stripe_payment_intent_id: paymentIntentId,
-      stripe_customer_id: customerId,
-      completed_at: new Date().toISOString(),
-    })
+    .update(paid)
     .eq('stripe_checkout_session_id', sessionId)
+    .select('id')
+
+  // The session id is saved on the payment after Checkout opens, and that
+  // write can fail; the booking's open payment is the same one
+  if (!paidRows || paidRows.length === 0) {
+    await db
+      .from('payments')
+      .update({ ...paid, stripe_checkout_session_id: sessionId })
+      .eq('booking_id', bookingId)
+      .in('status', ['pending', 'failed'])
+  }
 
   const host = booking.users as { id: string; name: string | null; email: string; timezone: string | null } | null
   const eventType = booking.event_types as { name: string } | null
@@ -132,6 +138,7 @@ export async function syncPendingPayment(
 
   if (session.payment_status === 'paid') {
     const result = await confirmPaidCheckout(db, {
+      bookingId,
       sessionId,
       paymentIntentId: session.payment_intent,
       customerId: session.customer,

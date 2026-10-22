@@ -207,4 +207,36 @@ describe('Stripe webhook', () => {
     expect(db.current.rows('payments')[0].status).toBe('succeeded')
     expect(finalizeBooking).toHaveBeenCalledTimes(1)
   })
+
+  it('confirms from the signed booking id when the payment never got its session id', async () => {
+    db.current.rows('payments')[0].stripe_checkout_session_id = null
+    const res = await send(completed)
+
+    expect(res.status).toBe(200)
+    const booking = db.current.rows('bookings')[0]
+    expect(booking.status).toBe('confirmed')
+    expect(booking.payment_status).toBe('succeeded')
+    expect(booking.hold_expires_at).toBeNull()
+    const payment = db.current.rows('payments')[0]
+    expect(payment.status).toBe('succeeded')
+    expect(payment.stripe_checkout_session_id).toBe('cs_test_1')
+    expect(payment.stripe_payment_intent_id).toBe('pi_1')
+    expect(finalizeBooking).toHaveBeenCalledTimes(1)
+  })
+
+  it('records the payment after a decline when the payment never got its session id', async () => {
+    db.current.rows('payments')[0].stripe_checkout_session_id = null
+    await send({
+      id: 'evt_6',
+      type: 'payment_intent.payment_failed',
+      data: { object: { id: 'pi_1', metadata: { payment_id: 'pay-1' }, last_payment_error: { code: 'card_declined', message: 'Declined' } } },
+    })
+    await send(completed)
+
+    expect(db.current.rows('bookings')[0].status).toBe('confirmed')
+    expect(db.current.rows('payments')[0].status).toBe('succeeded')
+    expect(db.current.rows('payments')[0].stripe_checkout_session_id).toBe('cs_test_1')
+    expect(finalizeBooking).toHaveBeenCalledTimes(1)
+  })
+
 })

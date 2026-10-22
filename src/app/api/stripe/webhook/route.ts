@@ -79,6 +79,7 @@ export async function POST(request: NextRequest) {
         // Only a pending booking moves. A second delivery of this event finds
         // nothing to do and creates nothing.
         const result = await confirmPaidCheckout(db, {
+          bookingId,
           sessionId: session.id,
           paymentIntentId: typeof session.payment_intent === 'string'
             ? session.payment_intent
