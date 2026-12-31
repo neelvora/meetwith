@@ -32,6 +32,8 @@ export interface ConfirmBooking {
 
 export interface ConfirmResult {
   meetLink?: string
+  /** Where the meeting happens, as the visitor's email names it */
+  location?: string
   calendarEventId?: string
   externalStatus: 'created' | 'failed' | 'not_applicable'
   warnings: string[]
@@ -122,6 +124,7 @@ export async function finalizeBooking(
 
   const service = await loadServiceDetails(db, eventTypeId)
   const onGoogleMeet = isGoogleMeet(service?.location_type)
+  const location = service ? describeLocation(service.location_type, service.location_value) : null
 
   const { data: calendarAccount } = await db
     .from('calendar_accounts')
@@ -220,7 +223,7 @@ export async function finalizeBooking(
     timezone: host.timezone || 'America/Chicago',
     attendeeTimezone: booking.attendee_timezone || null,
     meetLink,
-    location: service ? describeLocation(service.location_type, service.location_value) : null,
+    location,
     notes: booking.notes || undefined,
     bookingId: booking.id,
     calendarInvite: Boolean(calendarEventId),
@@ -263,5 +266,5 @@ export async function finalizeBooking(
     notes: booking.notes || undefined,
   })).catch((err) => console.error('Webhook error:', err))
 
-  return { meetLink, calendarEventId, externalStatus, warnings }
+  return { meetLink, location: location || undefined, calendarEventId, externalStatus, warnings }
 }

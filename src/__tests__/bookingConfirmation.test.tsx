@@ -94,4 +94,11 @@ describe('BookingForm calendar invite flag', () => {
   it('is true when the booking has a calendar event', async () => {
     expect(await submitWith({ bookingId: 'b-2', calendarEventId: 'evt-1' })).toMatchObject({ id: 'b-2', calendarInvite: true })
   })
+
+  it('passes on the location the server returned for the confirmation', async () => {
+    expect(await submitWith({ bookingId: 'b-3', location: 'Phone call (512-555-0100)' })).toMatchObject({
+      id: 'b-3',
+      location: 'Phone call (512-555-0100)',
+    })
+  })
 })

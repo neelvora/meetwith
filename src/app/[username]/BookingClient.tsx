@@ -21,7 +21,6 @@ export interface EventType {
   duration: number
   color: string
   locationType?: string
-  locationValue?: string
   isPaid?: boolean
   priceCents?: number | null
   currency?: string
@@ -117,6 +116,7 @@ export default function BookingClient({
   const [selectedSlot, setSelectedSlot] = useState<SelectedSlot | null>(null)
   const [bookingId, setBookingId] = useState<string | null>(null)
   const [meetLink, setMeetLink] = useState<string | null>(null)
+  const [location, setLocation] = useState<string | null>(null)
   const [calendarInvite, setCalendarInvite] = useState(false)
   const [attendeeInfo, setAttendeeInfo] = useState({ name: '', email: '' })
   const hasTrackedPageView = useRef(false)
@@ -226,12 +226,13 @@ export default function BookingClient({
     setStep('enter-details')
   }
 
-  function handleBookingSuccess(booking: { id: string; meetLink?: string; calendarInvite: boolean; attendeeName: string; attendeeEmail: string }) {
+  function handleBookingSuccess(booking: { id: string; meetLink?: string; location?: string; calendarInvite: boolean; attendeeName: string; attendeeEmail: string }) {
     setBookingId(booking.id)
     setCalendarInvite(booking.calendarInvite)
     if (booking.meetLink) {
       setMeetLink(booking.meetLink)
     }
+    setLocation(booking.location || null)
     setAttendeeInfo({ name: booking.attendeeName, email: booking.attendeeEmail })
     setStep('confirmed')
   }
@@ -463,7 +464,7 @@ export default function BookingClient({
         {/* Step: Confirmation */}
         {step === 'confirmed' && selectedEventType && selectedSlot && bookingId && (
           <BookingConfirmation
-            booking={{ id: bookingId, meetLink: meetLink || undefined }}
+            booking={{ id: bookingId, meetLink: meetLink || undefined, location: location || undefined }}
             eventType={selectedEventType}
             selectedSlot={selectedSlot}
             attendeeName={attendeeInfo.name}

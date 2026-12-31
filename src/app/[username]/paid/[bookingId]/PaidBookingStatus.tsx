@@ -17,8 +17,9 @@ interface PaidBookingStatusProps {
   sessionId: string
   initialState: PaidBookingState
   initialMeetLink: string | null
+  initialLocation: string | null
   initialCalendarInvite: boolean
-  eventType: { name: string; duration: number; locationType?: string; locationValue?: string }
+  eventType: { name: string; duration: number; locationType?: string }
   selectedSlot: { start: string; end: string; timezone?: string }
   attendeeName: string
   attendeeEmail: string
@@ -31,6 +32,7 @@ export default function PaidBookingStatus({
   sessionId,
   initialState,
   initialMeetLink,
+  initialLocation,
   initialCalendarInvite,
   eventType,
   selectedSlot,
@@ -39,6 +41,7 @@ export default function PaidBookingStatus({
 }: PaidBookingStatusProps) {
   const [state, setState] = useState<PaidBookingState>(initialState)
   const [meetLink, setMeetLink] = useState<string | null>(initialMeetLink)
+  const [location, setLocation] = useState<string | null>(initialLocation)
   const [calendarInvite, setCalendarInvite] = useState(initialCalendarInvite)
   const [waitedTooLong, setWaitedTooLong] = useState(false)
 
@@ -63,6 +66,7 @@ export default function PaidBookingStatus({
         if (data.state && data.state !== 'pending') {
           setState(data.state)
           if (data.meetLink) setMeetLink(data.meetLink)
+          if (data.location) setLocation(data.location)
           if (data.calendarInvite) setCalendarInvite(true)
           clearInterval(timer)
         }
@@ -82,7 +86,7 @@ export default function PaidBookingStatus({
       <div className="max-w-xl mx-auto px-4 py-6 sm:py-16">
         {state === 'confirmed' && (
           <BookingConfirmation
-            booking={{ id: bookingId, meetLink: meetLink || undefined }}
+            booking={{ id: bookingId, meetLink: meetLink || undefined, location: location || undefined }}
             eventType={eventType}
             selectedSlot={selectedSlot}
             attendeeName={attendeeName}

@@ -15,7 +15,6 @@ interface BookingFormProps {
     name: string
     duration: number
     locationType?: string
-    locationValue?: string
     isPaid?: boolean
     priceCents?: number | null
     currency?: string
@@ -30,7 +29,7 @@ interface BookingFormProps {
   intakeAnswers?: Array<{ question: string; answer: string }>
   linkCode?: string
   onBack: () => void
-  onSuccess: (booking: { id: string; meetLink?: string; calendarInvite: boolean; attendeeName: string; attendeeEmail: string }) => void
+  onSuccess: (booking: { id: string; meetLink?: string; location?: string; calendarInvite: boolean; attendeeName: string; attendeeEmail: string }) => void
 }
 
 export default function BookingForm({
@@ -92,6 +91,7 @@ export default function BookingForm({
       onSuccess({
         id: data.bookingId,
         meetLink: data.meetLink,
+        location: data.location,
         calendarInvite: Boolean(data.calendarEventId),
         attendeeName: name,
         attendeeEmail: email,
@@ -150,7 +150,7 @@ export default function BookingForm({
             </div>
             <div className="flex items-center gap-2 text-gray-400">
               <LocationIcon locationType={eventType.locationType} className="w-4 h-4" />
-              {describePublicLocation(eventType.locationType, eventType.locationValue)}
+              {describePublicLocation(eventType.locationType)}
               {isGoogleMeet(eventType.locationType) && ' (link will be provided)'}
             </div>
             {price && (

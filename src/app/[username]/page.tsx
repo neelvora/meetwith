@@ -44,7 +44,7 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
   // Fetch user's active event types
   const { data: eventTypes } = await supabaseAdmin
     .from('event_types')
-    .select('id, slug, name, description, duration_minutes, color, sort_index, location_type, location_value, is_paid, price_cents, currency, deliverable, delivery_time, monthly_fee_cents')
+    .select('id, slug, name, description, duration_minutes, color, sort_index, location_type, is_paid, price_cents, currency, deliverable, delivery_time, monthly_fee_cents')
     .eq('user_id', user.id)
     .eq('is_active', true)
     .order('sort_index', { ascending: true })
@@ -59,7 +59,6 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
     duration: et.duration_minutes,
     color: et.color || 'violet',
     locationType: et.location_type || 'google_meet',
-    locationValue: et.location_value || '',
     isPaid: et.is_paid === true && typeof et.price_cents === 'number',
     priceCents: et.is_paid === true && typeof et.price_cents === 'number' ? et.price_cents : null,
     currency: et.currency || 'usd',

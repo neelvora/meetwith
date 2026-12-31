@@ -23,7 +23,6 @@ interface TimeSlotPickerProps {
     name: string
     duration: number
     locationType?: string
-    locationValue?: string
   }
   onBack: () => void
   onBook: (slot: { date: string; start: string; end: string; timezone: string }) => void
@@ -193,7 +192,7 @@ export default function TimeSlotPicker({ username, eventType, onBack, onBook }: 
           {eventType.duration} min
           <span className="mx-1">•</span>
           <LocationIcon locationType={eventType.locationType} className="w-4 h-4" />
-          {describePublicLocation(eventType.locationType, eventType.locationValue)}
+          {describePublicLocation(eventType.locationType)}
         </p>
       </div>
     </div>

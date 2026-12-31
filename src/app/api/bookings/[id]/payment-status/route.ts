@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
 import { syncPendingPayment } from '@/lib/payments/confirm'
+import { describeLocation } from '@/lib/location'
 
 export type PaidBookingState = 'pending' | 'confirmed' | 'released'
 
@@ -35,7 +36,7 @@ export async function GET(
   const loadBooking = async (): Promise<PaidBookingRow | null> => {
     const { data: payment } = await db
       .from('payments')
-      .select('id, status, bookings!payments_booking_id_fkey (id, status, payment_status, location, external_event_id, created_at)')
+      .select('id, status, bookings!payments_booking_id_fkey (id, status, payment_status, location, external_event_id, created_at, event_types (location_type, location_value))')
       .eq('booking_id', id)
       .eq('stripe_checkout_session_id', sessionId)
       .single()
@@ -60,10 +61,13 @@ export async function GET(
     }
   }
 
+  const state = paidBookingState(booking)
+  const service = booking.event_types
   return NextResponse.json({
-    state: paidBookingState(booking),
+    state,
     meetLink: booking.location || null,
     calendarInvite: Boolean(booking.external_event_id),
+    location: state === 'confirmed' && service ? describeLocation(service.location_type, service.location_value) : null,
   })
 }
 
@@ -74,6 +78,7 @@ interface PaidBookingRow {
   location: string | null
   external_event_id?: string | null
   created_at?: string | null
+  event_types?: { location_type: string | null; location_value: string | null } | null
 }
 
 function waitedForWebhook(createdAt: string | null | undefined): boolean {

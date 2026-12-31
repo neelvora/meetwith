@@ -186,6 +186,7 @@ describe('finalizeBooking and the meeting place', () => {
 
     const visitor = mailTo('pat@example.com')
     expect(visitor.html).toContain('Location: Phone call (+1 210 555 0100).')
+    expect(result.location).toBe('Phone call (+1 210 555 0100)')
     expect(visitor.html).not.toContain('Google Meet')
     expect(visitor.html).not.toContain('meet.google.com')
     const owner = mailTo('owner@example.com')

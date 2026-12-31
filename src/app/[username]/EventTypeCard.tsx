@@ -77,7 +77,7 @@ export default function EventTypeCard({ eventType, onSelect }: EventTypeCardProp
               </span>
               <span className="flex items-center gap-1">
                 <LocationIcon locationType={eventType.locationType} className="w-4 h-4" />
-                {describePublicLocation(eventType.locationType, eventType.locationValue)}
+                {describePublicLocation(eventType.locationType)}
               </span>
             </div>
           </div>
