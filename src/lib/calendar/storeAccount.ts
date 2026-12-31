@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/server'
-import { decryptAccountTokens, encryptToken } from '@/lib/crypto'
+import { decryptAccountTokens, decryptToken, encryptToken } from '@/lib/crypto'
 import { appBaseUrl } from '@/lib/baseUrl'
 import { sendMail } from '@/lib/email/send'
 import { calendarDisconnectedEmail } from '@/lib/email/calendarHealth'
@@ -419,7 +419,7 @@ export async function refreshAccessToken(account: CalendarAccount): Promise<Cale
         client_id: process.env.GOOGLE_CLIENT_ID || '',
         client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
         grant_type: 'refresh_token',
-        refresh_token: account.refresh_token,
+        refresh_token: decryptToken(account.refresh_token),
       }),
     })
 
@@ -486,5 +486,5 @@ export async function getValidAccessToken(account: CalendarAccount): Promise<str
     return refreshedAccount?.access_token || null
   }
 
-  return account.access_token
+  return decryptToken(account.access_token)
 }
