@@ -16,10 +16,28 @@ export function isReservedUsername(username: string): boolean {
   return RESERVED_USERNAMES.includes(username.toLowerCase().trim())
 }
 
-/** The email's local part, with four digits added when that name is reserved or taken. */
+/** What a username can be, wherever one is picked or made */
+export const USERNAME_PATTERN = /^[a-z0-9_-]{3,30}$/
+
+/**
+ * The email's local part cut down to that pattern, with room left for four
+ * digits. Null when too little of it is usable.
+ */
+function usernameBase(email: string): string | null {
+  const base = email
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .slice(0, 26)
+    .replace(/^-+|-+$/g, '')
+  return base.length >= 3 ? base : null
+}
+
+/** That base, with four digits added when it is reserved or taken. Without one, user and four digits. */
 export async function pickAvailableUsername(db: SupabaseClient, email: string): Promise<string> {
-  const base = email.split('@')[0].toLowerCase().trim()
-  let candidate = base
+  const base = usernameBase(email)
+  const stem = base ?? 'user'
+  let candidate = base ?? `${stem}${randomInt(1000, 10000)}`
 
   for (let attempt = 0; attempt < 5; attempt++) {
     if (!isReservedUsername(candidate)) {
@@ -30,8 +48,8 @@ export async function pickAvailableUsername(db: SupabaseClient, email: string): 
         .maybeSingle()
       if (!taken) return candidate
     }
-    candidate = `${base}${randomInt(1000, 10000)}`
+    candidate = `${stem}${randomInt(1000, 10000)}`
   }
 
-  return `${base}${randomInt(1000, 10000)}${randomInt(1000, 10000)}`
+  return `${stem.slice(0, 22)}${randomInt(1000, 10000)}${randomInt(1000, 10000)}`
 }

@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { loadBusinessName, MAX_BUSINESS_NAME_LENGTH } from '@/lib/branding'
-import { isReservedUsername } from '@/lib/usernames'
+import { isReservedUsername, USERNAME_PATTERN } from '@/lib/usernames'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
@@ -106,44 +106,43 @@ export async function POST(request: NextRequest) {
       if (profile.name) updates.name = profile.name
       
       if (profile.username) {
-        // Validate username format
-        const usernameRegex = /^[a-z0-9_-]{3,30}$/
         const normalizedUsername = profile.username.toLowerCase().trim()
-        
-        if (!usernameRegex.test(normalizedUsername)) {
-          return NextResponse.json({ 
-            error: 'Username must be 3-30 characters, lowercase letters, numbers, hyphens, or underscores only' 
-          }, { status: 400 })
-        }
 
-        if (isReservedUsername(normalizedUsername)) {
-          // Someone already holding a reserved name can still save their profile
-          const { data: current } = await supabaseAdmin
-            .from('users')
-            .select('username')
-            .eq('id', session.user.id)
-            .single()
+        // The name already held always saves, even one given out before
+        // these rules or one on the reserved list
+        const { data: current } = await supabaseAdmin
+          .from('users')
+          .select('username')
+          .eq('id', session.user.id)
+          .single()
 
-          if (current?.username !== normalizedUsername) {
+        if (current?.username !== normalizedUsername) {
+          if (!USERNAME_PATTERN.test(normalizedUsername)) {
+            return NextResponse.json({
+              error: 'Username must be 3-30 characters, lowercase letters, numbers, hyphens, or underscores only'
+            }, { status: 400 })
+          }
+
+          if (isReservedUsername(normalizedUsername)) {
             return NextResponse.json({ error: 'This username is reserved' }, { status: 400 })
           }
+
+          // Check if username is already taken by another user
+          const { data: existingUser } = await supabaseAdmin
+            .from('users')
+            .select('id')
+            .eq('username', normalizedUsername)
+            .neq('id', session.user.id)
+            .single()
+
+          if (existingUser) {
+            return NextResponse.json({
+              error: 'This username is already taken'
+            }, { status: 409 })
+          }
+
+          updates.username = normalizedUsername
         }
-        
-        // Check if username is already taken by another user
-        const { data: existingUser } = await supabaseAdmin
-          .from('users')
-          .select('id')
-          .eq('username', normalizedUsername)
-          .neq('id', session.user.id)
-          .single()
-        
-        if (existingUser) {
-          return NextResponse.json({ 
-            error: 'This username is already taken' 
-          }, { status: 409 })
-        }
-        
-        updates.username = normalizedUsername
       }
     }
 

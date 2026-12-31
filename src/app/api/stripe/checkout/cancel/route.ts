@@ -36,16 +36,18 @@ export async function GET(request: NextRequest) {
   })
 
   const host = payment.users as unknown as { username: string | null } | null
+  // Encoded, so an older username with a slash in it stays a path on this site
+  const hostPath = `/${encodeURIComponent(host?.username || '')}`
 
   // Paid, or not known to be unpaid: the status page shows what the booking
   // says and keeps checking, instead of saying nothing was charged
   if (state !== 'released') {
-    const status = new URL(`/${host?.username || ''}/paid/${bookingId}`, resolveBaseUrl(request))
+    const status = new URL(`${hostPath}/paid/${encodeURIComponent(bookingId)}`, resolveBaseUrl(request))
     status.searchParams.set('session', sessionId)
     return NextResponse.redirect(status)
   }
 
-  const back = new URL(`/${host?.username || ''}`, resolveBaseUrl(request))
+  const back = new URL(hostPath, resolveBaseUrl(request))
   back.searchParams.set('payment', 'cancelled')
   return NextResponse.redirect(back)
 }

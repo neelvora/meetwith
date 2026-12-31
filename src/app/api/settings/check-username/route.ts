@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
-import { isReservedUsername } from '@/lib/usernames'
+import { isReservedUsername, USERNAME_PATTERN } from '@/lib/usernames'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -19,10 +19,9 @@ export async function GET(request: NextRequest) {
   }
 
   // Validate format
-  const usernameRegex = /^[a-z0-9_-]{3,30}$/
   const normalized = username.toLowerCase().trim()
 
-  if (!usernameRegex.test(normalized)) {
+  if (!USERNAME_PATTERN.test(normalized)) {
     return NextResponse.json({ 
       available: false, 
       reason: 'invalid',
