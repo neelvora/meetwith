@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS users (
   stripe_account_id TEXT, -- Stripe Connect account, for users who accept paid bookings
   stripe_account_status TEXT, -- 'pending', 'active', 'restricted'
   stripe_onboarding_completed BOOLEAN DEFAULT false,
-  business_name TEXT -- shown on the booking page and in emails instead of name when set
+  business_name TEXT, -- shown on the booking page and in emails instead of name when set
+  show_live_status BOOLEAN NOT NULL DEFAULT false -- /api/public/status answers only when true
 );
 
 -- Calendar accounts (Google, Apple, etc.)
