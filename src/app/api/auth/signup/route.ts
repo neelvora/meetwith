@@ -45,17 +45,15 @@ export async function POST(request: NextRequest) {
   // Check if user already exists
   const { data: existingUser } = await supabaseAdmin
     .from('users')
-    .select('id, auth_provider')
+    .select('id')
     .eq('email', normalizedEmail)
     .single()
 
+  // The same answer however the account signs in
   if (existingUser) {
-    if (existingUser.auth_provider === 'google') {
-      return NextResponse.json({ 
-        error: 'An account with this email exists. Please sign in with Google.' 
-      }, { status: 409 })
-    }
-    return NextResponse.json({ error: 'An account with this email already exists' }, { status: 409 })
+    return NextResponse.json({
+      error: 'An account with this email already exists. Sign in, or use Continue with Google if that is how you joined.'
+    }, { status: 409 })
   }
 
   // Hash password
