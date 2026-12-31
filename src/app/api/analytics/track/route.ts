@@ -2,30 +2,66 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import type { BookingEventType } from '@/lib/analytics'
 
+const MAX_BODY_BYTES = 2048
+const MAX_USERNAME_LENGTH = 100
+const MAX_HEADER_LENGTH = 512
+
+const matches = (pattern: RegExp) => (value: unknown) => typeof value === 'string' && pattern.test(value)
+const isCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 1000
+
+const isRef = matches(/^[A-Za-z0-9_-]{1,64}$/)
+
+// The events the booking page sends, and the only fields each may carry
+const EVENT_FIELDS = new Map<BookingEventType, Record<string, (value: unknown) => boolean>>([
+  ['page_view', { eventTypesCount: isCount, ref: isRef }],
+  ['intake_started', { questionCount: isCount, ref: isRef }],
+  ['slot_selected', {
+    eventTypeId: matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
+    date: matches(/^\d{4}-\d{2}-\d{2}$/),
+    timezone: matches(/^[A-Za-z0-9_+/:-]{1,64}$/),
+  }],
+])
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseEvent(text: string) {
+  let body: unknown
+  try {
+    body = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!isPlainObject(body)) return null
+
+  const { username, eventType, eventData = {}, ...rest } = body
+  if (Object.keys(rest).length > 0) return null
+  if (typeof username !== 'string' || !username || username.length > MAX_USERNAME_LENGTH) return null
+
+  const fields = EVENT_FIELDS.get(eventType as BookingEventType)
+  if (!fields || !isPlainObject(eventData)) return null
+  const known = Object.entries(eventData).every(
+    ([key, value]) => Object.hasOwn(fields, key) && fields[key](value)
+  )
+  if (!known) return null
+
+  return { username, eventType: eventType as BookingEventType, eventData }
+}
+
+function invalidRequest() {
+  return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { username, eventType, eventData } = body as {
-      username: string
-      eventType: BookingEventType
-      eventData?: Record<string, unknown>
-    }
+    if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return invalidRequest()
+    const text = await request.text()
+    if (Buffer.byteLength(text) > MAX_BODY_BYTES) return invalidRequest()
 
-    if (!username || !eventType) {
-      return NextResponse.json(
-        { error: 'Username and eventType are required' },
-        { status: 400 }
-      )
-    }
-
-    // Only allow specific event types from public tracking
-    const allowedTypes: BookingEventType[] = ['page_view', 'slot_selected', 'intake_started']
-    if (!allowedTypes.includes(eventType)) {
-      return NextResponse.json(
-        { error: 'Invalid event type' },
-        { status: 400 }
-      )
-    }
+    const event = parseEvent(text)
+    if (!event) return invalidRequest()
+    const { username, eventType, eventData } = event
 
     if (!supabaseAdmin) {
       // Silently succeed if no database - analytics shouldn't block UX
@@ -50,9 +86,9 @@ export async function POST(request: NextRequest) {
       .insert({
         user_id: user.id,
         event_type: eventType,
-        event_data: eventData || {},
-        referrer: request.headers.get('referer') || null,
-        user_agent: request.headers.get('user-agent') || null,
+        event_data: eventData,
+        referrer: request.headers.get('referer')?.slice(0, MAX_HEADER_LENGTH) || null,
+        user_agent: request.headers.get('user-agent')?.slice(0, MAX_HEADER_LENGTH) || null,
       })
 
     if (error) {
