@@ -29,6 +29,16 @@ const JOIN_KEYS: Record<string, string> = {
   payments: 'payment_id',
 }
 
+/** The column list inside a join's parentheses, so a nested join resolves too. */
+function innerColumns(columns: string, start: number): string {
+  let depth = 1
+  for (let i = start; i < columns.length; i++) {
+    if (columns[i] === '(') depth++
+    if (columns[i] === ')' && --depth === 0) return columns.slice(start, i)
+  }
+  return columns.slice(start)
+}
+
 export class FakeSupabase {
   tables: Record<string, Row[]> = {}
 
@@ -196,16 +206,16 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     })
   }
 
-  private withJoins(row: Row): Row {
+  private withJoins(row: Row, columns = this.columns): Row {
     const out: Row = { ...row }
     const joinPattern = /(\w+)(?:![\w]+)?\s*\(/g
     let match: RegExpExecArray | null
-    while ((match = joinPattern.exec(this.columns)) !== null) {
+    while ((match = joinPattern.exec(columns)) !== null) {
       const joined = match[1]
       const key = JOIN_KEYS[joined]
       if (!key) continue
       const target = this.db.rows(joined).find((candidate) => candidate.id === row[key])
-      out[joined] = target ? { ...target } : null
+      out[joined] = target ? this.withJoins(target, innerColumns(columns, joinPattern.lastIndex)) : null
     }
     return out
   }
