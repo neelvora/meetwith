@@ -28,24 +28,35 @@ function signInProvider(token: JWT): string {
 }
 
 /**
- * Webhooks and other calendars the unproven password holder may have pointed
- * at themselves. Switched off, never deleted, so the owner can turn theirs back on.
+ * Webhooks, services and other calendars the unproven password holder may have
+ * pointed at themselves. Switched off, never deleted, so the owner can turn
+ * theirs back on.
  */
-async function switchOffClaimedAccountSetup(db: SupabaseClient, userId: string, googleEmail: string): Promise<void> {
+async function switchOffClaimedAccountSetup(db: SupabaseClient, userId: string, googleAccountId: string | undefined): Promise<void> {
   const { error: webhookError } = await db
     .from('webhooks')
     .update({ is_active: false })
     .eq('user_id', userId)
   if (webhookError) throw webhookError
 
+  // These show visitors the number, address or link the holder typed in
+  const { error: serviceError } = await db
+    .from('event_types')
+    .update({ is_active: false })
+    .eq('user_id', userId)
+    .in('location_type', ['phone', 'in_person', 'custom'])
+  if (serviceError) throw serviceError
+
   const { data: calendars, error: readError } = await db
     .from('calendar_accounts')
-    .select('id, account_email')
+    .select('id, provider, provider_account_id')
     .eq('user_id', userId)
   if (readError) throw readError
 
-  const otherIds = ((calendars ?? []) as Array<{ id: string; account_email: string | null }>)
-    .filter((row) => row.account_email?.toLowerCase() !== googleEmail.toLowerCase())
+  // Only the Google account signing in now is proven to be the owner's. A
+  // matching email is not proof: another provider can report any address.
+  const otherIds = ((calendars ?? []) as Array<{ id: string; provider: string; provider_account_id: string }>)
+    .filter((row) => !(googleAccountId && row.provider === 'google' && row.provider_account_id === googleAccountId))
     .map((row) => row.id)
   if (otherIds.length === 0) return
 
@@ -166,15 +177,23 @@ export const authOptions: NextAuthOptions = {
           if (signInProvider(token) === 'google' && existingUser.password_hash && !existingUser.email_verified) {
             // Before the password is cleared, so a failure is retried on the next Google sign-in
             try {
-              await switchOffClaimedAccountSetup(supabaseAdmin, existingUser.id, token.email)
+              await switchOffClaimedAccountSetup(supabaseAdmin, existingUser.id, token.providerAccountId)
             } catch (setupError) {
-              console.error('Error switching off webhooks and calendars on a claimed account:', setupError)
+              console.error('Error switching off webhooks, services and calendars on a claimed account:', setupError)
               throw new Error('Could not link this Google account')
             }
 
             const { error: clearError } = await supabaseAdmin
               .from('users')
-              .update({ password_hash: null, email_verified: true, auth_provider: 'google' })
+              .update({
+                password_hash: null,
+                email_verified: true,
+                auth_provider: 'google',
+                // Payouts would keep going to the Stripe account the holder connected
+                stripe_account_id: null,
+                stripe_account_status: null,
+                stripe_onboarding_completed: false,
+              })
               .eq('id', existingUser.id)
 
             if (clearError) {
