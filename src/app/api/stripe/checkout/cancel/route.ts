@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/server'
-import { expireCheckoutSession } from '@/lib/payments/stripe'
-import { releaseHold } from '@/lib/booking/holds'
+import { syncPendingPayment } from '@/lib/payments/confirm'
 import { resolveBaseUrl } from '@/lib/baseUrl'
 
 /**
- * Where Stripe sends a visitor who backs out of Checkout. The held time is
- * let go right away instead of waiting for the session to time out, and the
- * session is closed at Stripe so it cannot be paid afterwards.
+ * Where Stripe sends a visitor who backs out of Checkout. Stripe is asked
+ * first: a session that was paid keeps its booking, even when this lands
+ * before the webhook. An unpaid one is closed at Stripe so it cannot be paid
+ * afterwards, and only then is the held time let go.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -30,10 +30,21 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(home)
   }
 
-  await expireCheckoutSession(sessionId)
-  await releaseHold(supabaseAdmin, bookingId, 'Visitor left Checkout before paying')
+  const state = await syncPendingPayment(supabaseAdmin, bookingId, {
+    closeIfOpen: true,
+    closeReason: 'Visitor left Checkout before paying',
+  })
 
   const host = payment.users as unknown as { username: string | null } | null
+
+  // Paid, or not known to be unpaid: the status page shows what the booking
+  // says and keeps checking, instead of saying nothing was charged
+  if (state !== 'released') {
+    const status = new URL(`/${host?.username || ''}/paid/${bookingId}`, resolveBaseUrl(request))
+    status.searchParams.set('session', sessionId)
+    return NextResponse.redirect(status)
+  }
+
   const back = new URL(`/${host?.username || ''}`, resolveBaseUrl(request))
   back.searchParams.set('payment', 'cancelled')
   return NextResponse.redirect(back)

@@ -114,7 +114,7 @@ async function bookingState(db: SupabaseClient, bookingId: string): Promise<Paym
 export async function syncPendingPayment(
   db: SupabaseClient,
   bookingId: string,
-  options: { closeIfOpen?: boolean } = {}
+  options: { closeIfOpen?: boolean; closeReason?: string } = {}
 ): Promise<PaymentSyncResult> {
   const state = await bookingState(db, bookingId)
   if (state === null) return 'unreadable'
@@ -158,7 +158,8 @@ export async function syncPendingPayment(
 
   if (options.closeIfOpen && session.status === 'open') {
     if (!(await expireCheckoutSession(sessionId))) return 'pending'
-    if (await releaseHold(db, bookingId, 'Payment was not completed before the hold ran out')) return 'released'
+    const reason = options.closeReason ?? 'Payment was not completed before the hold ran out'
+    if (await releaseHold(db, bookingId, reason)) return 'released'
     return (await bookingState(db, bookingId)) ?? 'unreadable'
   }
 
