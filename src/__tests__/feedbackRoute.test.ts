@@ -23,6 +23,7 @@ vi.mock('@/lib/turnstile', async (importOriginal) => ({
 
 import { POST } from '@/app/api/feedback/route'
 import { RATE_LIMITS } from '@/lib/rateLimit'
+import { MAX_SCREENSHOT_BYTES } from '@/lib/feedbackScreenshot'
 import { verifyTurnstile } from '@/lib/turnstile'
 
 const mockVerifyTurnstile = vi.mocked(verifyTurnstile)
@@ -54,7 +55,10 @@ function nextIp(): string {
 
 function post(
   ip: string,
-  { origin = 'https://meetwith.dev' }: { origin?: string | null } = {}
+  {
+    origin = 'https://meetwith.dev',
+    screenshot,
+  }: { origin?: string | null; screenshot?: { type: string; data: string } } = {}
 ) {
   const headers: Record<string, string> = {
     'content-type': 'application/json',
@@ -69,6 +73,7 @@ function post(
       headers,
       body: JSON.stringify({
         feedback: 'The booking page loads slowly on mobile.',
+        screenshot,
         'cf-turnstile-response': 'token',
       }),
     })
@@ -181,5 +186,54 @@ describe('feedback route rate limit', () => {
 
     expect(response.status).toBe(200)
     expect(sendEmail).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('feedback route screenshot', () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+  function pngOfSize(size: number): string {
+    return Buffer.concat([png, Buffer.alloc(size - png.length)]).toString('base64')
+  }
+
+  it('attaches a valid image to the email', async () => {
+    const data = png.toString('base64')
+    const response = await post(nextIp(), { screenshot: { type: 'image/png', data } })
+
+    expect(response.status).toBe(200)
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [{ filename: 'screenshot.png', content: data }],
+      })
+    )
+  })
+
+  it('accepts an image of exactly 3 MB', async () => {
+    const data = pngOfSize(MAX_SCREENSHOT_BYTES)
+    const response = await post(nextIp(), { screenshot: { type: 'image/png', data } })
+
+    expect(response.status).toBe(200)
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends no attachment when there is no image', async () => {
+    const response = await post(nextIp())
+
+    expect(response.status).toBe(200)
+    expect(sendEmail.mock.calls[0][0]).not.toHaveProperty('attachments')
+  })
+
+  it.each([
+    ['a type that is not allowed', 'image/svg+xml', Buffer.from('<svg/>').toString('base64')],
+    ['bytes that are not the declared type', 'image/png', Buffer.from('<html>').toString('base64')],
+    ['data that is not base64', 'image/png', 'not base64!'],
+    ['an image one byte over 3 MB', 'image/png', pngOfSize(MAX_SCREENSHOT_BYTES + 1)],
+    ['an image far over 3 MB', 'image/png', pngOfSize(MAX_SCREENSHOT_BYTES + 1024)],
+  ])('rejects %s with a 400', async (_label, type, data) => {
+    const response = await post(nextIp(), { screenshot: { type, data } })
+
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toBeTruthy()
+    expect(sendEmail).not.toHaveBeenCalled()
   })
 })

@@ -9,6 +9,42 @@ import {
   verifyTurnstile,
 } from '@/lib/turnstile'
 import { deliverEmail, emailConfigured } from '@/lib/email/transport'
+import {
+  MAX_SCREENSHOT_BYTES,
+  SCREENSHOT_SIZE_ERROR,
+  SCREENSHOT_TYPE_ERROR,
+  SCREENSHOT_TYPES,
+} from '@/lib/feedbackScreenshot'
+
+// The declared type comes from the client, so the file's first bytes must agree
+function matchesType(bytes: Buffer, type: string): boolean {
+  const head = bytes.subarray(0, 12).toString('latin1')
+  if (type === 'image/png') return head.startsWith('\x89PNG\r\n\x1a\n')
+  if (type === 'image/jpeg') return head.startsWith('\xff\xd8\xff')
+  if (type === 'image/gif') return head.startsWith('GIF87a') || head.startsWith('GIF89a')
+  return head.startsWith('RIFF') && head.slice(8) === 'WEBP'
+}
+
+function readScreenshot(
+  input: unknown
+): { error: string } | { filename: string; content: string } {
+  const { type, data } = (input ?? {}) as { type?: unknown; data?: unknown }
+  if (typeof type !== 'string' || !SCREENSHOT_TYPES.includes(type) || typeof data !== 'string') {
+    return { error: SCREENSHOT_TYPE_ERROR }
+  }
+  if (data.length > Math.ceil(MAX_SCREENSHOT_BYTES / 3) * 4) {
+    return { error: SCREENSHOT_SIZE_ERROR }
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    return { error: SCREENSHOT_TYPE_ERROR }
+  }
+
+  const bytes = Buffer.from(data, 'base64')
+  if (bytes.length > MAX_SCREENSHOT_BYTES) return { error: SCREENSHOT_SIZE_ERROR }
+  if (!matchesType(bytes, type)) return { error: SCREENSHOT_TYPE_ERROR }
+
+  return { filename: `screenshot.${type.split('/')[1]}`, content: data }
+}
 
 export async function POST(request: Request) {
   // This route reads a session but does not require one, so it is postable
@@ -36,7 +72,7 @@ export async function POST(request: Request) {
 
     const session = await getServerSession(authOptions)
     const body = await request.json()
-    const { feedback, email } = body
+    const { feedback, email, screenshot } = body
 
     const turnstile = await verifyTurnstile(body?.[TURNSTILE_TOKEN_FIELD], clientId)
     if (!turnstile.ok) {
@@ -45,6 +81,11 @@ export async function POST(request: Request) {
 
     if (!feedback?.trim()) {
       return NextResponse.json({ error: 'Feedback is required' }, { status: 400 })
+    }
+
+    const attachment = screenshot ? readScreenshot(screenshot) : null
+    if (attachment && 'error' in attachment) {
+      return NextResponse.json({ error: attachment.error }, { status: 400 })
     }
 
     // Mail budget. Runs after every gate that could still reject, so a rejected
@@ -75,6 +116,7 @@ export async function POST(request: Request) {
       from: 'MeetWith Feedback <notifications@meetwith.dev>',
       to: 'neelbvora@gmail.com',
       subject: `📝 New Feedback from ${safeUserName}`,
+      ...(attachment && { attachments: [attachment] }),
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
           <h2 style="color: #7c3aed; margin-bottom: 20px;">New Feedback Received</h2>

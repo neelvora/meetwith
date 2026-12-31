@@ -7,6 +7,8 @@ export interface OutgoingEmail {
   subject: string
   html: string
   replyTo?: string
+  /** content is base64 */
+  attachments?: { filename: string; content: string }[]
 }
 
 export interface SendOutcome {

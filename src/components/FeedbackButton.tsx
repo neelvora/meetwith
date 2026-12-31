@@ -1,9 +1,16 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import Image from 'next/image'
 import { MessageSquare, X, Send, Loader2, Check, Image as ImageIcon } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { TurnstileWidget, type TurnstileHandle } from '@/components/TurnstileWidget'
+import {
+  MAX_SCREENSHOT_BYTES,
+  SCREENSHOT_SIZE_ERROR,
+  SCREENSHOT_TYPE_ERROR,
+  SCREENSHOT_TYPES,
+} from '@/lib/feedbackScreenshot'
 
 export function FeedbackButton() {
   const [isOpen, setIsOpen] = useState(false)
@@ -13,6 +20,36 @@ export function FeedbackButton() {
   const [errorMessage, setErrorMessage] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
   const turnstileRef = useRef<TurnstileHandle | null>(null)
+  const [screenshot, setScreenshot] = useState<{ type: string; dataUrl: string } | null>(null)
+  const [imageError, setImageError] = useState('')
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const attachImage = (file: File) => {
+    if (!SCREENSHOT_TYPES.includes(file.type)) {
+      setImageError(SCREENSHOT_TYPE_ERROR)
+      return
+    }
+    if (file.size > MAX_SCREENSHOT_BYTES) {
+      setImageError(SCREENSHOT_SIZE_ERROR)
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      setScreenshot({ type: file.type, dataUrl: reader.result as string })
+      setImageError('')
+    }
+    reader.onerror = () => setImageError('Could not read that image. Please try again.')
+    reader.readAsDataURL(file)
+  }
+
+  // A textarea ignores pasted images on its own, so text pastes are left alone
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const file = Array.from(e.clipboardData.items)
+      .find((item) => item.kind === 'file' && item.type.startsWith('image/'))
+      ?.getAsFile()
+    if (file) attachImage(file)
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -28,6 +65,9 @@ export function FeedbackButton() {
         body: JSON.stringify({
           feedback,
           email,
+          screenshot: screenshot
+            ? { type: screenshot.type, data: screenshot.dataUrl.split(',')[1] }
+            : undefined,
           'cf-turnstile-response': turnstileToken,
         }),
       })
@@ -40,6 +80,8 @@ export function FeedbackButton() {
       setStatus('success')
       setFeedback('')
       setEmail('')
+      setScreenshot(null)
+      setImageError('')
       
       // Close after success
       setTimeout(() => {
@@ -77,7 +119,7 @@ export function FeedbackButton() {
           />
           
           {/* Modal Content */}
-          <div className="relative w-full max-w-md bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-2xl shadow-2xl">
+          <div className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-2xl shadow-2xl">
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-white/10">
               <div className="flex items-center gap-3">
@@ -99,7 +141,7 @@ export function FeedbackButton() {
             </div>
 
             {/* Body */}
-            <form onSubmit={handleSubmit} className="p-4 space-y-4">
+            <form onSubmit={handleSubmit} onPaste={handlePaste} className="p-4 space-y-4">
               {status === 'success' ? (
                 <div className="text-center py-8">
                   <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto mb-4">
@@ -137,9 +179,62 @@ export function FeedbackButton() {
                     />
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-gray-500">
-                    <ImageIcon className="w-4 h-4" />
-                    <span>Tip: Take a screenshot and paste it in the feedback!</span>
+                  <div className="space-y-2">
+                    <p className="text-xs text-gray-500">
+                      Tip: paste a screenshot into this form, or attach one. One image, 3 MB max.
+                    </p>
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept={SCREENSHOT_TYPES.join(',')}
+                      className="hidden"
+                      aria-label="Choose an image"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (file) attachImage(file)
+                        // Lets the same file be picked again after removing it
+                        e.target.value = ''
+                      }}
+                    />
+
+                    {screenshot ? (
+                      <div className="flex items-center gap-3">
+                        <Image
+                          src={screenshot.dataUrl}
+                          alt="Attached screenshot"
+                          width={64}
+                          height={64}
+                          unoptimized
+                          className="w-16 h-16 rounded-lg object-cover border border-gray-200 dark:border-white/10"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="max-lg:min-h-11 text-gray-500 dark:text-gray-400"
+                          onClick={() => setScreenshot(null)}
+                        >
+                          <X className="w-4 h-4 mr-2" />
+                          Remove image
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="max-lg:min-h-11"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <ImageIcon className="w-4 h-4 mr-2" />
+                        Attach image
+                      </Button>
+                    )}
+
+                    {imageError && (
+                      <p role="alert" className="text-red-500 dark:text-red-400 text-sm">{imageError}</p>
+                    )}
                   </div>
 
                   {status === 'error' && (
