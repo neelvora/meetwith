@@ -150,6 +150,8 @@ MeetWith provides a public endpoint for external sites to fetch user availabilit
 GET /api/public/status/[username]
 ```
 
+It answers only for users who turn on **Show my live status** in Settings, under Profile. It is off by default. For anyone else it answers `404 {"error":"User not found"}`, the same as for a username nobody has.
+
 ### Response
 
 ```json
@@ -160,7 +162,7 @@ GET /api/public/status/[username]
 
 ### Authentication
 
-- **Public mode**: If `MEETWITH_STATUS_TOKEN` is not set, the endpoint is fully public
+- **Public mode**: If `MEETWITH_STATUS_TOKEN` is not set, no token is needed
 - **Protected mode**: If `MEETWITH_STATUS_TOKEN` is set, requests must include:
   ```
   Authorization: Bearer <token>

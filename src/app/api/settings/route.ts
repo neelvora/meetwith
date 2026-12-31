@@ -4,6 +4,25 @@ import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { loadBusinessName, MAX_BUSINESS_NAME_LENGTH } from '@/lib/branding'
 import { isReservedUsername } from '@/lib/usernames'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+/**
+ * Read on its own and never throws, so a database without the column yet
+ * still loads the rest of the settings and reads as off.
+ */
+async function loadShowLiveStatus(db: SupabaseClient, userId: string): Promise<boolean> {
+  try {
+    const { data, error } = await db
+      .from('users')
+      .select('show_live_status')
+      .eq('id', userId)
+      .maybeSingle()
+    if (error || !data) return false
+    return (data as { show_live_status?: boolean | null }).show_live_status === true
+  } catch {
+    return false
+  }
+}
 
 export async function GET() {
   const session = await getServerSession(authOptions)
@@ -17,6 +36,7 @@ export async function GET() {
       settings: {
         username: session.user.email?.split('@')[0],
         business_name: null,
+        show_live_status: false,
         brand_color: 'violet',
         welcome_message: 'Welcome! Please select a time that works for you.',
         notifications: {
@@ -37,11 +57,13 @@ export async function GET() {
     .single()
 
   const businessName = await loadBusinessName(supabaseAdmin, session.user.id)
+  const showLiveStatus = await loadShowLiveStatus(supabaseAdmin, session.user.id)
 
   return NextResponse.json({
     settings: {
       username: user?.username || session.user.email?.split('@')[0],
       business_name: businessName,
+      show_live_status: showLiveStatus,
       brand_color: user?.brand_color || 'violet',
       welcome_message: user?.welcome_message || 'Welcome! Please select a time that works for you.',
       notifications: user?.notification_preferences || {
@@ -74,6 +96,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (section === 'profile' && profile) {
+      if (profile.show_live_status !== undefined) {
+        if (typeof profile.show_live_status !== 'boolean') {
+          return NextResponse.json({ error: 'Live status must be on or off' }, { status: 400 })
+        }
+        updates.show_live_status = profile.show_live_status
+      }
+
       if (profile.name) updates.name = profile.name
       
       if (profile.username) {

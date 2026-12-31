@@ -13,6 +13,10 @@ import type { CalendarAccount } from '@/types'
  * 
  * Response: { "available": boolean, "username": string }
  * 
+ * Only answers for users who turned on "Show my live status" in settings
+ * (users.show_live_status). For everyone else it answers 404 User not found,
+ * the same as for a username nobody has, so it does not show who has an account.
+ * 
  * Logic:
  * - Checks if user is currently in a meeting (Google Calendar busy)
  * - Returns available: false if in a meeting right now
@@ -20,7 +24,7 @@ import type { CalendarAccount } from '@/types'
  * 
  * Authentication:
  * - If MEETWITH_STATUS_TOKEN is set, requires Bearer token
- * - If not set, endpoint is fully public
+ * - If not set, no token is needed
  * 
  * Caching:
  * - s-maxage=60 (CDN caches for 1 minute)
@@ -128,6 +132,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     .from('users')
     .select('id')
     .eq('username', username)
+    .eq('show_live_status', true)
     .single()
 
   if (userError || !user) {
