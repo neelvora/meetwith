@@ -40,6 +40,9 @@ export class FakeSupabase {
 
   private failures: { table: string; op: string; code: string }[] = []
 
+  /** Columns that refuse a duplicate on insert, like a UNIQUE constraint, e.g. { users: ['email'] }. */
+  unique: Record<string, string[]> = {}
+
   /**
    * Make the next matching write fail the way a database error would. Pass a
    * Postgres code to imitate a specific error, such as 23505 for a duplicate.
@@ -236,6 +239,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
         const row: Row = { id: fakeId(this.table), created_at: new Date().toISOString(), ...values }
         if (this.overlapsActiveBooking(row)) {
           return { data: null, error: { code: '23P01', message: 'conflicting key value violates exclusion constraint' } }
+        }
+        const duplicate = (this.db.unique[this.table] ?? []).find(
+          (column) => row[column] != null && rows.some((other) => other[column] === row[column])
+        )
+        if (duplicate) {
+          return { data: null, error: { code: '23505', message: `duplicate key value violates unique constraint on ${duplicate}` } }
         }
         rows.push(row)
         inserted.push(row)

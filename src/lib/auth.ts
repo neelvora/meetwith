@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { createDefaultAvailabilityRules } from '@/lib/availability/defaults'
 import { upsertGoogleCalendarAccount } from '@/lib/calendar/storeAccount'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
+import { pickAvailableUsername } from '@/lib/usernames'
 
 // A bcrypt hash of a random value nobody knows. Checked when an account has no
 // password, so that answer takes as long as a wrong password does.
@@ -146,18 +147,29 @@ export const authOptions: NextAuthOptions = {
           token.dbUserId = existingUser.id
         } else {
           // Create user with auto-generated UUID (Google OAuth users)
-          const { data: newUser } = await supabaseAdmin
-            .from('users')
-            .insert({
-              email: token.email,
-              name: token.name as string,
-              image: token.picture as string,
-              username: (token.email as string).split('@')[0],
-              auth_provider: 'google',
-              email_verified: true,
-            })
-            .select('id')
-            .single()
+          const db = supabaseAdmin
+          const insertUser = async () =>
+            db
+              .from('users')
+              .insert({
+                email: token.email,
+                name: token.name as string,
+                image: token.picture as string,
+                username: await pickAvailableUsername(db, token.email as string),
+                auth_provider: 'google',
+                email_verified: true,
+              })
+              .select('id')
+              .single()
+
+          let { data: newUser, error: insertError } = await insertUser()
+          // Another sign-up can take the same username between the check and the insert
+          if (insertError?.code === '23505') {
+            ({ data: newUser, error: insertError } = await insertUser())
+          }
+          if (insertError) {
+            console.error('Error creating Google user:', insertError)
+          }
           
           if (newUser) {
             token.dbUserId = newUser.id

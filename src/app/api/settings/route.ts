@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { loadBusinessName, MAX_BUSINESS_NAME_LENGTH } from '@/lib/branding'
+import { isReservedUsername } from '@/lib/usernames'
 
 export async function GET() {
   const session = await getServerSession(authOptions)
@@ -84,6 +85,19 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ 
             error: 'Username must be 3-30 characters, lowercase letters, numbers, hyphens, or underscores only' 
           }, { status: 400 })
+        }
+
+        if (isReservedUsername(normalizedUsername)) {
+          // Someone already holding a reserved name can still save their profile
+          const { data: current } = await supabaseAdmin
+            .from('users')
+            .select('username')
+            .eq('id', session.user.id)
+            .single()
+
+          if (current?.username !== normalizedUsername) {
+            return NextResponse.json({ error: 'This username is reserved' }, { status: 400 })
+          }
         }
         
         // Check if username is already taken by another user

@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { createDefaultAvailabilityRules } from '@/lib/availability/defaults'
 import { getClientId } from '@/lib/rateLimit'
+import { pickAvailableUsername } from '@/lib/usernames'
 import {
   TURNSTILE_TOKEN_FIELD,
   turnstileRejection,
@@ -60,19 +61,7 @@ export async function POST(request: NextRequest) {
   // Hash password
   const passwordHash = await bcrypt.hash(password, 12)
 
-  // Generate username from email
-  let username = normalizedEmail.split('@')[0]
-  
-  // Check if username is taken and add suffix if needed
-  const { data: usernameCheck } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('username', username)
-    .single()
-
-  if (usernameCheck) {
-    username = `${username}${Date.now().toString().slice(-4)}`
-  }
+  const username = await pickAvailableUsername(supabaseAdmin, normalizedEmail)
 
   // Create user
   const { data: newUser, error: createError } = await supabaseAdmin

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
+import { isReservedUsername } from '@/lib/usernames'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -29,18 +30,7 @@ export async function GET(request: NextRequest) {
     })
   }
 
-  // Reserved usernames that can't be used
-  const reservedUsernames = [
-    'admin', 'api', 'auth', 'dashboard', 'settings', 'calendars', 
-    'availability', 'bookings', 'event-types', 'events', 'signin', 
-    'signup', 'login', 'logout', 'register', 'account', 'profile',
-    'help', 'support', 'contact', 'about', 'pricing', 'terms', 
-    'privacy', 'blog', 'docs', 'ics', 'static', 'public', 'assets',
-    'images', 'video', 'css', 'js', 'app', 'www', 'mail', 'ftp',
-    'meetwith', 'neel', 'neelvora', 'nvllc'
-  ]
-
-  if (reservedUsernames.includes(normalized)) {
+  if (isReservedUsername(normalized)) {
     return NextResponse.json({ 
       available: false, 
       reason: 'reserved',
