@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { GOOGLE_STATE_COOKIE } from '@/lib/calendar/oauthState'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { upsertGoogleCalendarAccount } from '@/lib/calendar/storeAccount'
 
@@ -22,17 +25,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard/calendars?error=missing_params', request.url))
   }
 
-  // Decode state to get user ID and email
-  let userEmail: string | undefined
-  try {
-    const decoded = JSON.parse(Buffer.from(state, 'base64').toString())
-    userEmail = decoded.userEmail
-    
-    // Check timestamp to prevent replay attacks (30 min window)
-    if (Date.now() - decoded.timestamp > 30 * 60 * 1000) {
-      return NextResponse.redirect(new URL('/dashboard/calendars?error=expired', request.url))
-    }
-  } catch {
+  // The account is attached to whoever is signed in here, and only when this
+  // browser started the flow
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.id) {
+    return NextResponse.redirect(new URL('/auth/signin?callbackUrl=/dashboard/calendars', request.url))
+  }
+
+  const storedState = request.cookies.get(GOOGLE_STATE_COOKIE)?.value
+  if (!storedState || storedState !== state) {
     return NextResponse.redirect(new URL('/dashboard/calendars?error=invalid_state', request.url))
   }
 
@@ -85,20 +86,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(new URL('/dashboard/calendars?error=no_email', request.url))
     }
 
-    // Find the logged-in user in our database by their email
-    const { data: dbUser, error: userLookupError } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('email', userEmail)
-      .single()
-
-    if (userLookupError || !dbUser) {
-      console.error('User not found in database:', userEmail, userLookupError)
-      return NextResponse.redirect(new URL('/dashboard/calendars?error=user_not_found', request.url))
-    }
-
     const stored = await upsertGoogleCalendarAccount({
-      userId: dbUser.id,
+      userId: session.user.id,
       providerAccountId: userInfo.id || userInfo.email,
       accountEmail: userInfo.email,
       accessToken: tokens.access_token,
@@ -117,7 +106,9 @@ export async function GET(request: NextRequest) {
     const redirectUrl = stored.setAsDefault
       ? '/dashboard/calendars?connected=true&default=true'
       : '/dashboard/calendars?connected=true'
-    return NextResponse.redirect(new URL(redirectUrl, request.url))
+    const response = NextResponse.redirect(new URL(redirectUrl, request.url))
+    response.cookies.delete(GOOGLE_STATE_COOKIE)
+    return response
   } catch (err) {
     console.error('OAuth callback error:', err)
     return NextResponse.redirect(new URL('/dashboard/calendars?error=unknown', request.url))

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { randomBytes } from 'crypto'
+import { GOOGLE_STATE_COOKIE } from '@/lib/calendar/oauthState'
 
 /**
  * Initiate OAuth flow to connect an additional Google account
@@ -14,7 +16,6 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url)
-  const reauth = searchParams.get('reauth') === 'true'
   const loginHint = searchParams.get('hint')
 
   const clientId = process.env.GOOGLE_CLIENT_ID
@@ -24,13 +25,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Google OAuth not configured' }, { status: 500 })
   }
 
-  // Build OAuth URL with state containing user ID and email
-  const state = Buffer.from(JSON.stringify({
-    userId: session.user.id,
-    userEmail: session.user.email,
-    timestamp: Date.now(),
-    reauth, // Track if this is a re-authentication
-  })).toString('base64')
+  // Random state, kept in a cookie and checked on the callback, so a callback
+  // only completes in the browser that started it
+  const state = randomBytes(32).toString('hex')
 
   const scopes = [
     'https://www.googleapis.com/auth/calendar.readonly',
@@ -55,5 +52,12 @@ export async function GET(request: NextRequest) {
 
   const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params}`
 
-  return NextResponse.json({ authUrl })
+  const response = NextResponse.json({ authUrl })
+  response.cookies.set(GOOGLE_STATE_COOKIE, state, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 60 * 10,
+  })
+  return response
 }
