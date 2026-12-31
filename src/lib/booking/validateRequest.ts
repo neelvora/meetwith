@@ -156,8 +156,8 @@ export function validateBookingRequest(body: unknown): ValidationResult {
   // Build validated data object
   const validatedData: BookingRequest = {
     username: (data.username as string).trim(),
-    startTime: startTimeStr,
-    endTime: endTimeStr,
+    startTime: startTime.toISOString(),
+    endTime: endTime.toISOString(),
     attendeeName: (data.attendeeName as string).trim(),
     attendeeEmail: (data.attendeeEmail as string).trim().toLowerCase(),
     eventTypeId: data.eventTypeId as string | undefined,

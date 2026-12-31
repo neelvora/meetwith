@@ -325,8 +325,8 @@ export async function POST(request: NextRequest) {
     const { data: updatedBooking, error: updateError } = await supabaseAdmin
       .from('bookings')
       .update({
-        start_time: newStartTime,
-        end_time: newEndTime,
+        start_time: newStart.toISOString(),
+        end_time: newEnd.toISOString(),
         duration_minutes: lengthMinutes,
         cancellation_token: newCancellationToken,
         reschedule_token: newRescheduleToken,
@@ -376,8 +376,8 @@ export async function POST(request: NextRequest) {
         attendee_email: booking.attendee_email,
         old_start_time: booking.start_time,
         old_end_time: booking.end_time,
-        new_start_time: newStartTime,
-        new_end_time: newEndTime,
+        new_start_time: newStart.toISOString(),
+        new_end_time: newEnd.toISOString(),
       })).catch(err => console.error('Webhook error:', err))
     }
 
