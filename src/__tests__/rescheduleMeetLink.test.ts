@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { FakeSupabase } from './helpers/fakeSupabase'
 
 const { db, sendRescheduleEmails } = vi.hoisted(() => ({
@@ -71,8 +71,15 @@ function reschedule() {
 
 describe('the Meet link on a rescheduled booking', () => {
   beforeEach(() => {
+    // A few days before the meeting, so the new time is within the booking window
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2030-03-01T12:00:00.000Z'))
     sendRescheduleEmails.mockReset()
     sendRescheduleEmails.mockResolvedValue({ attendeeEmail: true, hostEmail: true })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('keeps the Meet link for a Google Meet service', async () => {
