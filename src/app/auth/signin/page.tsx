@@ -20,6 +20,7 @@ function SignInForm() {
   const turnstileRef = useRef<TurnstileHandle | null>(null)
   const [loading, setLoading] = useState(false)
   const [formError, setFormError] = useState<string | null>(error === 'CredentialsSignin' ? 'Invalid email or password' : null)
+  const [passwordSignInFailed, setPasswordSignInFailed] = useState(error === 'CredentialsSignin')
   const [showPassword, setShowPassword] = useState(false)
   
   const [formData, setFormData] = useState({
@@ -32,6 +33,7 @@ function SignInForm() {
     e.preventDefault()
     setLoading(true)
     setFormError(null)
+    setPasswordSignInFailed(false)
 
     try {
       if (isSignUp) {
@@ -78,12 +80,14 @@ function SignInForm() {
         
         if (result?.error) {
           setFormError(result.error === 'CredentialsSignin' ? 'Invalid email or password' : result.error)
+          setPasswordSignInFailed(true)
         } else {
           router.push(callbackUrl)
         }
       }
     } catch {
       setFormError('Something went wrong. Please try again.')
+      setPasswordSignInFailed(!isSignUp)
     } finally {
       setLoading(false)
     }
@@ -105,9 +109,14 @@ function SignInForm() {
 
       {/* Error Message */}
       {formError && (
-        <div className="mb-6 p-3 rounded-lg bg-red-500/10 border border-red-500/30 flex items-center gap-2 text-red-400 text-sm">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          {formError}
+        <div className="mb-6 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {formError}
+          </div>
+          {passwordSignInFailed && (
+            <p className="mt-2 pl-6 text-gray-400">Used Continue with Google before? Sign in with Google instead.</p>
+          )}
         </div>
       )}
 
@@ -213,6 +222,7 @@ function SignInForm() {
           onClick={() => {
             setIsSignUp(!isSignUp)
             setFormError(null)
+            setPasswordSignInFailed(false)
           }}
           className="text-violet-400 hover:text-violet-300 font-medium"
         >
