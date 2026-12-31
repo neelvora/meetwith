@@ -77,10 +77,13 @@ export async function validateSlot({
     }
   }
 
-  // Check if slot is within the rule's time range
+  // Check if slot is within the rule's time range. The end is also read off
+  // the clock, which jumps an hour ahead on the night the clocks go forward.
+  const ruleEndMinute = toMinutes(applicableRule.end_time)
   if (
     slotStartMinute < toMinutes(applicableRule.start_time) ||
-    slotStartMinute + slotLengthMinutes > toMinutes(applicableRule.end_time)
+    slotStartMinute + slotLengthMinutes > ruleEndMinute ||
+    toMinutes(getTimeStringInTimezone(slotEnd, timezone)) > ruleEndMinute
   ) {
     return {
       valid: false,
