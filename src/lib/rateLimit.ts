@@ -85,7 +85,7 @@ export function checkRateLimit(key: string, config: RateLimitConfig): RateLimitR
  * Get client identifier from request headers
  * Uses X-Forwarded-For if behind a proxy, otherwise falls back to a fixed key
  */
-export function getClientId(request: Request): string {
+export function getClientId(request: Pick<Request, 'headers'>): string {
   const forwarded = request.headers.get('x-forwarded-for')
   if (forwarded) {
     // Get first IP in the chain (client IP)
@@ -111,6 +111,10 @@ export const RATE_LIMITS = {
   
   // Auth endpoints - stricter to prevent brute force
   auth: { limit: 5, windowSec: 60 }, // 5 attempts per minute
+
+  // Password sign-in per email, so guesses spread over many IPs still stop.
+  // Anyone can use it to pause password sign-in for an address; Google sign-in is unaffected.
+  authEmail: { limit: 10, windowSec: 15 * 60 }, // 10 attempts per 15 minutes per email
   
   // Slots endpoint - called frequently during booking
   slots: { limit: 30, windowSec: 60 }, // 30 requests per minute

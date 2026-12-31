@@ -7,6 +7,11 @@ import bcrypt from 'bcryptjs'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { createDefaultAvailabilityRules } from '@/lib/availability/defaults'
 import { upsertGoogleCalendarAccount } from '@/lib/calendar/storeAccount'
+import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
+
+// A bcrypt hash of a random value nobody knows. Checked when an account has no
+// password, so that answer takes as long as a wrong password does.
+const NO_PASSWORD_HASH = '$2b$12$60co8YoB2Nv4A9UWzb.OKeTXEJZq.Ylk1Xl2axOrBWxnQHYEEttP6'
 
 /** True when the grant covers the calendar itself, not just the profile. */
 function grantsCalendarAccess(scope?: string): boolean {
@@ -39,7 +44,7 @@ export const authOptions: NextAuthOptions = {
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) {
           throw new Error('Email and password are required')
         }
@@ -48,29 +53,24 @@ export const authOptions: NextAuthOptions = {
           throw new Error('Database not configured')
         }
 
+        const email = credentials.email.toLowerCase().trim()
+        const clientId = getClientId({ headers: new Headers(req?.headers ?? {}) })
+        const byClient = checkRateLimit(`signin:${clientId}`, RATE_LIMITS.auth)
+        const byEmail = checkRateLimit(`signin-email:${email}`, RATE_LIMITS.authEmail)
+        if (!byClient.success || !byEmail.success) {
+          throw new Error('Too many sign-in attempts. Try again in a few minutes.')
+        }
+
         // Look up user by email
-        const { data: user, error } = await supabaseAdmin
+        const { data: user } = await supabaseAdmin
           .from('users')
-          .select('id, email, name, image, password_hash, auth_provider')
-          .eq('email', credentials.email.toLowerCase())
+          .select('id, email, name, image, password_hash')
+          .eq('email', email)
           .single()
 
-        if (error || !user) {
-          throw new Error('Invalid email or password')
-        }
-
-        // Check if user signed up with a different provider
-        if (user.auth_provider === 'google' && !user.password_hash) {
-          throw new Error('Please sign in with Google for this account')
-        }
-
-        // Verify password
-        if (!user.password_hash) {
-          throw new Error('Invalid email or password')
-        }
-
-        const isValid = await bcrypt.compare(credentials.password, user.password_hash)
-        if (!isValid) {
+        // One answer whether the email is unknown, Google-only, or the password is wrong
+        const isValid = await bcrypt.compare(credentials.password, user?.password_hash || NO_PASSWORD_HASH)
+        if (!user?.password_hash || !isValid) {
           throw new Error('Invalid email or password')
         }
 
