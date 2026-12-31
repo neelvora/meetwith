@@ -232,7 +232,7 @@ describe('hasSuspiciousAliasing', () => {
 })
 
 describe('assessSignup', () => {
-  it('flags a real observed spam signup and says why', () => {
+  it('flags a signup shaped like the observed spam and says why', () => {
     const result = assessSignup('sp.am_fi.x.tu.re.01@gmail.com', 'Shkrac Jnhctm')
     expect(result.suspicious).toBe(true)
     expect(result.reasons).toContain('gmail-dot-aliasing')
