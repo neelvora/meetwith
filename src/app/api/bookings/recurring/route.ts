@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
 import { randomBytes } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase/server'
+import { authOptions } from '@/lib/auth'
 import { createCalendarEvent } from '@/lib/calendar/googleClient'
 import { sendBookingEmails } from '@/lib/email'
 import { validateSlot } from '@/lib/availability/validateSlot'
@@ -465,8 +467,14 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// GET: Get a booking series and its bookings
+// GET: Get a booking series and its bookings, for the host who owns it
 export async function GET(request: NextRequest) {
+  const session = await getServerSession(authOptions)
+
+  if (!session?.user?.email || !session.user.id) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const { searchParams } = new URL(request.url)
   const seriesId = searchParams.get('seriesId')
 
@@ -482,6 +490,7 @@ export async function GET(request: NextRequest) {
     .from('booking_series')
     .select('*')
     .eq('id', seriesId)
+    .eq('user_id', session.user.id)
     .single()
 
   if (seriesError || !series) {
@@ -492,6 +501,7 @@ export async function GET(request: NextRequest) {
     .from('bookings')
     .select('*')
     .eq('series_id', seriesId)
+    .eq('user_id', session.user.id)
     .order('start_time', { ascending: true })
 
   if (bookingsError) {

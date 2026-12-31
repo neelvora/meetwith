@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { FakeSupabase } from './helpers/fakeSupabase'
 
-const { db, sendWebhook } = vi.hoisted(() => ({
+const { db, sendWebhook, getServerSession } = vi.hoisted(() => ({
   db: { current: null as unknown as import('./helpers/fakeSupabase').FakeSupabase },
   sendWebhook: vi.fn(),
+  getServerSession: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -11,6 +12,8 @@ vi.mock('@/lib/supabase/server', () => ({
     return db.current.asClient()
   },
 }))
+vi.mock('@/lib/auth', () => ({ authOptions: {} }))
+vi.mock('next-auth', () => ({ getServerSession }))
 vi.mock('@/lib/calendar/googleClient', () => ({ getFreeBusy: vi.fn(), createCalendarEvent: vi.fn() }))
 vi.mock('@/lib/email/transport', () => ({ deliverEmail: vi.fn(), emailConfigured: () => true }))
 vi.mock('@/lib/webhooks', () => ({ sendWebhook, buildBookingCreatedPayload: vi.fn(() => ({})) }))
@@ -22,7 +25,7 @@ vi.mock('@/lib/turnstile', async (importOriginal) => ({
 }))
 
 import { NextRequest } from 'next/server'
-import { POST } from '@/app/api/bookings/recurring/route'
+import { GET, POST } from '@/app/api/bookings/recurring/route'
 
 const FREE_ID = '11111111-1111-4111-8111-111111111111'
 const PAID_ID = '22222222-2222-4222-8222-222222222222'
@@ -137,5 +140,44 @@ describe('booking a recurring series', () => {
     expect(res.status).toBe(400)
     expect((await res.json()).error).toBe('Paid services cannot be booked as a repeating series. Please book a single time.')
     expectNothingBooked()
+  })
+})
+
+describe('reading a recurring series', () => {
+  beforeEach(() => {
+    getServerSession.mockReset()
+    db.current = new FakeSupabase({
+      booking_series: [{ id: 'series-1', user_id: 'host', attendee_name: 'Visitor', attendee_email: 'visitor@example.com', status: 'active' }],
+      bookings: [
+        { id: 'b1', user_id: 'host', series_id: 'series-1', start_time: '2030-01-07T15:00:00.000Z', end_time: '2030-01-07T15:30:00.000Z', status: 'confirmed', cancellation_token: 'cancel-secret' },
+      ],
+    })
+  })
+
+  function get(seriesId = 'series-1') {
+    return GET(new NextRequest(`http://localhost:3000/api/bookings/recurring?seriesId=${seriesId}`))
+  }
+
+  it('refuses a caller who is not signed in', async () => {
+    getServerSession.mockResolvedValue(null)
+    const res = await get()
+    expect(res.status).toBe(401)
+    expect(JSON.stringify(await res.json())).not.toContain('visitor@example.com')
+  })
+
+  it('refuses a signed-in host who does not own the series', async () => {
+    getServerSession.mockResolvedValue({ user: { id: 'other', email: 'other@example.com' } })
+    const res = await get()
+    expect(res.status).toBe(404)
+    expect(JSON.stringify(await res.json())).not.toContain('visitor@example.com')
+  })
+
+  it('returns the series and its bookings to the host who owns it', async () => {
+    getServerSession.mockResolvedValue({ user: { id: 'host', email: 'host@example.com' } })
+    const res = await get()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.series.id).toBe('series-1')
+    expect(body.bookings.map((b: { id: string }) => b.id)).toEqual(['b1'])
   })
 })
