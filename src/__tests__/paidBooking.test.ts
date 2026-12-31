@@ -50,8 +50,8 @@ import { POST } from '@/app/api/bookings/route'
 import { startPaidBooking } from '@/lib/payments/checkout'
 
 const HOST = { id: 'host', email: 'neelbvora@gmail.com', name: 'Neel', timezone: 'America/Chicago', username: 'svc', stripe_account_id: null }
-const FREE = { id: '11111111-1111-4111-8111-111111111111', user_id: 'host', name: 'Intro call', is_active: true, is_paid: false, price_cents: null }
-const PAID = { id: '22222222-2222-4222-8222-222222222222', user_id: 'host', name: 'Site build', is_active: true, is_paid: true, price_cents: 25000, currency: 'usd', deliverable: 'A site' }
+const FREE = { id: '11111111-1111-4111-8111-111111111111', user_id: 'host', name: 'Intro call', is_active: true, duration_minutes: 30, is_paid: false, price_cents: null }
+const PAID = { id: '22222222-2222-4222-8222-222222222222', user_id: 'host', name: 'Site build', is_active: true, duration_minutes: 30, is_paid: true, price_cents: 25000, currency: 'usd', deliverable: 'A site' }
 
 function slot(daysAhead = 7, hour = 10) {
   const start = new Date()
@@ -223,6 +223,19 @@ describe('which service a booking is for', () => {
     expect(res.status).toBe(status)
     expect(db.current.rows('bookings')).toHaveLength(0)
     expect(finalizeBooking).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['two hours on a 30 minute paid service', 120],
+    ['15 minutes on a 30 minute paid service', 15],
+  ])('refuses %s', async (_label, minutes) => {
+    const { startTime } = slot(11, 12)
+    const endTime = new Date(Date.parse(startTime) + minutes * 60_000).toISOString()
+    const res = await post({ eventTypeId: PAID.id, startTime, endTime })
+
+    expect(res.status).toBe(400)
+    expect(db.current.rows('bookings')).toHaveLength(0)
+    expect(createCheckoutSession).not.toHaveBeenCalled()
   })
 
   it('still sends the paid service to Checkout', async () => {

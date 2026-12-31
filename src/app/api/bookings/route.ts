@@ -135,6 +135,18 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Service not found' }, { status: 404 })
       }
 
+      // A booking runs exactly as long as its service, so a paid service
+      // cannot be stretched past the time its price covers
+      const durationMinutes = Math.round(
+        (new Date(endTime).getTime() - new Date(startTime).getTime()) / 60000
+      )
+      if (durationMinutes !== eventType.duration_minutes) {
+        return NextResponse.json(
+          { error: 'This time does not match the length of the service' },
+          { status: 400 }
+        )
+      }
+
       const storedLinkCode = await knownLinkCode(supabaseAdmin, user.id, linkCode)
 
       // 2.5 Validate the slot is still available (prevent double-bookings)
@@ -209,11 +221,6 @@ export async function POST(request: NextRequest) {
           { status: 409 } // Conflict
         )
       }
-
-      // Calculate duration
-      const durationMinutes = Math.round(
-        (new Date(endTime).getTime() - new Date(startTime).getTime()) / 60000
-      )
 
       // 3. A paid service: hold the time and send the visitor to Checkout.
       // Nothing is confirmed, mailed or put on a calendar until Stripe says
