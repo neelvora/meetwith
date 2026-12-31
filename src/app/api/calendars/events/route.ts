@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
+import { getToken } from 'next-auth/jwt'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { getCalendarEvents, type GoogleCalendarEvent } from '@/lib/calendar/googleClient'
@@ -47,7 +48,8 @@ export async function GET(request: NextRequest) {
   }
 
   // Fallback: Always use session token if no DB accounts found
-  if (accounts.length === 0 && session.accessToken) {
+  const token = accounts.length === 0 ? await getToken({ req: request }) : null
+  if (token?.accessToken) {
     console.log('Using fallback session-based calendar access')
     accounts = [
       {
@@ -56,7 +58,7 @@ export async function GET(request: NextRequest) {
         provider: 'google' as const,
         provider_account_id: session.user.email || '',
         account_email: session.user.email || '',
-        access_token: session.accessToken,
+        access_token: token.accessToken,
         calendar_id: 'primary',
         calendar_name: 'Primary Calendar',
         is_primary: true,

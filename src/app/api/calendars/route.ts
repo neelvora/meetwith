@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
+import { getToken } from 'next-auth/jwt'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { encryptToken } from '@/lib/crypto'
@@ -7,7 +8,7 @@ import { encryptToken } from '@/lib/crypto'
 const ACCOUNT_COLUMNS =
   'id, user_id, provider, provider_account_id, account_email, calendar_id, calendar_name, is_primary, include_in_availability, write_to_calendar, disconnected_at, last_error, created_at, updated_at'
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
 
   if (!session?.user?.email) {
@@ -32,7 +33,8 @@ export async function GET() {
   }
 
   // Fallback: return based on session token (for users not yet in DB)
-  const accounts = session.accessToken
+  const token = await getToken({ req: request })
+  const accounts = token?.accessToken
     ? [
         {
           id: 'google-primary',
@@ -72,6 +74,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Calendar ID required' }, { status: 400 })
   }
 
+  const token = await getToken({ req: request })
+
   // Upsert the calendar
   const { data, error } = await supabaseAdmin
     .from('calendar_accounts')
@@ -81,9 +85,9 @@ export async function POST(request: NextRequest) {
         provider: 'google',
         provider_account_id: session.user.email,
         account_email: session.user.email,
-        access_token: encryptToken(session.accessToken || ''),
-        refresh_token: encryptToken(session.refreshToken || null),
-        expires_at: session.expiresAt || null,
+        access_token: encryptToken(token?.accessToken || ''),
+        refresh_token: encryptToken(token?.refreshToken || null),
+        expires_at: token?.expiresAt || null,
         calendar_id: calendarId,
         calendar_name: calendarName || calendarId,
         is_primary: calendarId === 'primary',

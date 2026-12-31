@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
+import { getToken } from 'next-auth/jwt'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { listCalendars as listGoogleCalendars } from '@/lib/calendar/googleClient'
@@ -50,7 +51,8 @@ export async function GET(request: NextRequest) {
   }
 
   // Fallback: use session token (for the primary login account)
-  if (!session.accessToken) {
+  const token = await getToken({ req: request })
+  if (!token?.accessToken) {
     return NextResponse.json({ error: 'No calendar access token' }, { status: 401 })
   }
 
@@ -60,7 +62,7 @@ export async function GET(request: NextRequest) {
     provider: 'google',
     provider_account_id: session.user.email,
     account_email: session.user.email,
-    access_token: session.accessToken,
+    access_token: token.accessToken,
     calendar_id: 'primary',
     is_primary: true,
     include_in_availability: true,

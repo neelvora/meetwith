@@ -156,10 +156,6 @@ export const authOptions: NextAuthOptions = {
       return token
     },
     async session({ session, token }) {
-      session.accessToken = token.accessToken as string
-      session.refreshToken = token.refreshToken as string | undefined
-      session.expiresAt = token.expiresAt as number | undefined
-      
       // Use the database UUID, not Google's user ID
       if (session.user) {
         session.user.id = token.dbUserId as string

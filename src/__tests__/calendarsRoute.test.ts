@@ -59,6 +59,13 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('@/lib/auth', () => ({ authOptions: {} }))
 
+vi.mock('next-auth/jwt', () => ({
+  getToken: vi.fn().mockResolvedValue({
+    accessToken: 'session-access-token',
+    refreshToken: 'session-refresh-token',
+  }),
+}))
+
 vi.mock('next-auth', () => ({
   getServerSession: vi.fn(),
 }))
@@ -85,6 +92,10 @@ function findForbiddenKeys(value: unknown, path = ''): string[] {
   return []
 }
 
+function listRequest() {
+  return new NextRequest('http://localhost/api/calendars')
+}
+
 function jsonRequest(method: string, body: unknown) {
   return new NextRequest('http://localhost/api/calendars', {
     method,
@@ -98,13 +109,11 @@ describe('/api/calendars response shape', () => {
     selectCalls.length = 0
     mockGetServerSession.mockResolvedValue({
       user: { id: 'user-1', email: 'host@example.com' },
-      accessToken: 'session-access-token',
-      refreshToken: 'session-refresh-token',
     })
   })
 
   it('lists a connected account without any token field', async () => {
-    const res = await GET()
+    const res = await GET(listRequest())
     const body = await res.json()
 
     expect(body.accounts).toHaveLength(1)
@@ -114,7 +123,7 @@ describe('/api/calendars response shape', () => {
   })
 
   it('still returns what the calendars page reads', async () => {
-    const res = await GET()
+    const res = await GET(listRequest())
     const { accounts } = await res.json()
 
     expect(accounts[0]).toMatchObject({
@@ -132,7 +141,7 @@ describe('/api/calendars response shape', () => {
   })
 
   it('never asks the database for every column', async () => {
-    await GET()
+    await GET(listRequest())
     await POST(jsonRequest('POST', { calendarId: 'work', calendarName: 'Work' }))
     await PATCH(jsonRequest('PATCH', { calendarId: 'primary', includeInAvailability: false }))
 
@@ -157,10 +166,9 @@ describe('/api/calendars response shape', () => {
   it('leaves the session token out of the fallback account', async () => {
     mockGetServerSession.mockResolvedValue({
       user: { email: 'host@example.com' },
-      accessToken: 'session-access-token',
     })
 
-    const res = await GET()
+    const res = await GET(listRequest())
     const body = await res.json()
 
     expect(body.accounts).toHaveLength(1)
