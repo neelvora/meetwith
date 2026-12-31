@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { updateCalendarEvent } from '@/lib/calendar/googleClient'
 import { sendRescheduleEmails } from '@/lib/email'
 import { validateSlot } from '@/lib/availability/validateSlot'
+import { bookingTimeErrors } from '@/lib/booking/validateRequest'
 import { fetchBookedPeriods, releaseExpiredHolds } from '@/lib/booking/holds'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
 import { sendWebhook, buildBookingRescheduledPayload } from '@/lib/webhooks'
@@ -12,6 +13,14 @@ import { decryptToken } from '@/lib/crypto'
 import { reportEmailResult } from '@/lib/email/send'
 import { displayName, loadBusinessName } from '@/lib/branding'
 import { isGoogleMeet } from '@/lib/location'
+
+/** Only a confirmed meeting that has not started yet can be moved. */
+function rescheduleRefusal(booking: { status: string | null; start_time: string }): string | null {
+  if (booking.status === 'cancelled') return 'This booking has been cancelled'
+  if (booking.status !== 'confirmed') return 'This booking cannot be rescheduled'
+  if (new Date(booking.start_time).getTime() <= Date.now()) return 'This meeting has already started'
+  return null
+}
 
 // GET: Validate reschedule token and return booking info
 export async function GET(request: NextRequest) {
@@ -59,8 +68,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid or expired reschedule link' }, { status: 404 })
   }
 
-  if (booking.status === 'cancelled') {
-    return NextResponse.json({ error: 'This booking has been cancelled' }, { status: 400 })
+  const refusal = rescheduleRefusal(booking)
+  if (refusal) {
+    return NextResponse.json({ error: refusal }, { status: 400 })
   }
 
   // Limit reschedules (e.g., max 3 times)
@@ -108,11 +118,17 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { token, newStartTime, newEndTime } = body
 
-    if (!token || !newStartTime || !newEndTime) {
+    if (!token || typeof newStartTime !== 'string' || typeof newEndTime !== 'string') {
       return NextResponse.json(
         { error: 'Token, newStartTime, and newEndTime are required' },
         { status: 400 }
       )
+    }
+
+    const newStart = new Date(newStartTime)
+    const newEnd = new Date(newEndTime)
+    if (isNaN(newStart.getTime()) || isNaN(newEnd.getTime())) {
+      return NextResponse.json({ error: 'Invalid date format' }, { status: 400 })
     }
 
     if (!supabaseAdmin) {
@@ -134,12 +150,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid or expired reschedule link' }, { status: 404 })
     }
 
-    if (booking.status === 'cancelled') {
-      return NextResponse.json({ error: 'This booking has been cancelled' }, { status: 400 })
+    const refusal = rescheduleRefusal(booking)
+    if (refusal) {
+      return NextResponse.json({ error: refusal }, { status: 400 })
     }
 
     if (booking.reschedule_count && booking.reschedule_count >= 3) {
       return NextResponse.json({ error: 'Maximum reschedule limit reached' }, { status: 400 })
+    }
+
+    // The meeting keeps its length: its service's, or its own span when the
+    // service is gone. The new time follows the same rules as a new booking.
+    const lengthMinutes: number = booking.event_types?.duration_minutes ?? Math.round(
+      (new Date(booking.end_time).getTime() - new Date(booking.start_time).getTime()) / 60000
+    )
+    if (Math.round((newEnd.getTime() - newStart.getTime()) / 60000) !== lengthMinutes) {
+      return NextResponse.json(
+        { error: 'This time does not match the length of the booking' },
+        { status: 400 }
+      )
+    }
+
+    const timeErrors = bookingTimeErrors(newStart, newEnd)
+    if (timeErrors.length > 0) {
+      return NextResponse.json({ error: 'Validation failed', details: timeErrors }, { status: 400 })
     }
 
     // Extract user data (Supabase returns as object for single join)
@@ -180,6 +214,7 @@ export async function POST(request: NextRequest) {
       is_primary: ca.is_primary || false,
       include_in_availability: ca.include_in_availability ?? true,
       write_to_calendar: ca.write_to_calendar ?? false,
+      disconnected_at: ca.disconnected_at ?? null,
       created_at: ca.created_at,
     }))
 
@@ -198,13 +233,13 @@ export async function POST(request: NextRequest) {
     const bookedPeriods = await fetchBookedPeriods(
       supabaseAdmin,
       userId,
-      new Date(newStartTime),
-      new Date(newEndTime)
+      newStart,
+      newEnd
     )
 
     const validation = await validateSlot({
-      slotStart: new Date(newStartTime),
-      slotEnd: new Date(newEndTime),
+      slotStart: newStart,
+      slotEnd: newEnd,
       calendarAccounts: validAccounts,
       availabilityRules: validRules,
       timezone: userData?.timezone || 'America/Chicago',
@@ -292,6 +327,7 @@ export async function POST(request: NextRequest) {
       .update({
         start_time: newStartTime,
         end_time: newEndTime,
+        duration_minutes: lengthMinutes,
         cancellation_token: newCancellationToken,
         reschedule_token: newRescheduleToken,
         reschedule_count: (booking.reschedule_count || 0) + 1,

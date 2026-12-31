@@ -107,3 +107,46 @@ describe('validateSlot', () => {
     expect(result.reason).toContain('not available')
   })
 })
+
+describe('validateSlot keeps the whole slot inside one day of hours', () => {
+  // Monday to Friday, 09:00 to 17:00 in Chicago. 2030-03-04 is a Monday,
+  // before daylight saving starts, so Chicago is UTC-6.
+  const weekdays: AvailabilityRule[] = [1, 2, 3, 4, 5].map((weekday) => ({
+    id: String(weekday), user_id: 'test', name: 'Default', weekday,
+    start_time: '09:00', end_time: '17:00', is_active: true, created_at: '',
+  }))
+
+  const check = (start: string, end: string) =>
+    validateSlot({
+      slotStart: new Date(start),
+      slotEnd: new Date(end),
+      calendarAccounts: [],
+      availabilityRules: weekdays,
+      timezone: 'America/Chicago',
+    })
+
+  it('refuses a slot that runs past midnight', async () => {
+    // Monday 23:30 to Tuesday 00:30
+    const result = await check('2030-03-05T05:30:00.000Z', '2030-03-05T06:30:00.000Z')
+    expect(result.valid).toBe(false)
+    expect(result.reason).toContain('outside of available hours')
+  })
+
+  it('refuses a slot that spans several days', async () => {
+    // Monday 09:00 to Friday 17:00
+    const result = await check('2030-03-04T15:00:00.000Z', '2030-03-08T23:00:00.000Z')
+    expect(result.valid).toBe(false)
+  })
+
+  it('refuses a slot that ends before it starts', async () => {
+    // Monday 10:00 to Monday 09:30
+    const result = await check('2030-03-04T16:00:00.000Z', '2030-03-04T15:30:00.000Z')
+    expect(result.valid).toBe(false)
+  })
+
+  it('accepts a slot that ends when the hours end', async () => {
+    // Monday 16:30 to 17:00
+    const result = await check('2030-03-04T22:30:00.000Z', '2030-03-04T23:00:00.000Z')
+    expect(result.valid).toBe(true)
+  })
+})

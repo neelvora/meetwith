@@ -53,10 +53,18 @@ export async function validateSlot({
     }
   }
 
-  // Check if slot falls within user's availability rules
+  if (slotEnd <= slotStart) {
+    return {
+      valid: false,
+      reason: 'End time must be after start time',
+    }
+  }
+
+  // Check if slot falls within user's availability rules. The slot is measured
+  // from its start, so one that runs past midnight or across days is outside.
   const dayOfWeek = getDayOfWeekInTimezone(slotStart, timezone)
-  const slotTimeStr = getTimeStringInTimezone(slotStart, timezone)
-  const slotEndTimeStr = getTimeStringInTimezone(slotEnd, timezone)
+  const slotStartMinute = toMinutes(getTimeStringInTimezone(slotStart, timezone))
+  const slotLengthMinutes = (slotEnd.getTime() - slotStart.getTime()) / 60000
 
   const applicableRule = availabilityRules.find(
     (rule) => rule.weekday === dayOfWeek && rule.is_active
@@ -70,7 +78,10 @@ export async function validateSlot({
   }
 
   // Check if slot is within the rule's time range
-  if (slotTimeStr < applicableRule.start_time || slotEndTimeStr > applicableRule.end_time) {
+  if (
+    slotStartMinute < toMinutes(applicableRule.start_time) ||
+    slotStartMinute + slotLengthMinutes > toMinutes(applicableRule.end_time)
+  ) {
     return {
       valid: false,
       reason: 'This time is outside of available hours',
@@ -150,6 +161,12 @@ function getTimeStringInTimezone(date: Date, timezone: string): string {
   const hour = parts.find((p) => p.type === 'hour')?.value || '00'
   const minute = parts.find((p) => p.type === 'minute')?.value || '00'
   return `${hour}:${minute}`
+}
+
+/** Minutes past midnight for a HH:MM time */
+function toMinutes(time: string): number {
+  const [hour, minute] = time.split(':').map(Number)
+  return hour * 60 + (minute || 0)
 }
 
 /**

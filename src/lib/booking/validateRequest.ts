@@ -141,32 +141,8 @@ export function validateBookingRequest(body: unknown): ValidationResult {
     return { valid: false, errors }
   }
 
-  // Step 4: End time must be after start time
-  if (endTime <= startTime) {
-    errors.push('End time must be after start time')
-  }
-
-  // Step 5: Validate duration
-  const durationMs = endTime.getTime() - startTime.getTime()
-  const durationMinutes = Math.round(durationMs / 60000)
-
-  if (!VALID_DURATIONS.includes(durationMinutes)) {
-    errors.push(`Invalid duration: ${durationMinutes} minutes. Valid durations: ${VALID_DURATIONS.join(', ')}`)
-  }
-
-  // Step 6: Validate slot granularity (must start on 0, 15, 30, or 45 minutes)
-  const startMinutes = startTime.getMinutes()
-  if (!VALID_SLOT_MINUTES.includes(startMinutes)) {
-    errors.push(`Booking must start on :00, :15, :30, or :45. Got :${startMinutes.toString().padStart(2, '0')}`)
-  }
-
-  // Step 7: Booking cannot be too far in the future
-  const maxFutureDate = new Date()
-  maxFutureDate.setDate(maxFutureDate.getDate() + MAX_FUTURE_DAYS)
-
-  if (startTime > maxFutureDate) {
-    errors.push(`Booking cannot be more than ${MAX_FUTURE_DAYS} days in the future`)
-  }
+  // Steps 4 to 7: end after start, length, slot granularity, how far ahead
+  errors.push(...bookingTimeErrors(startTime, endTime))
 
   // Step 8: Sanitize name (prevent injection attempts)
   if (/<[^>]*>|javascript:/i.test(data.attendeeName as string)) {
@@ -196,6 +172,43 @@ export function validateBookingRequest(body: unknown): ValidationResult {
     errors,
     data: errors.length === 0 ? validatedData : undefined,
   }
+}
+
+/**
+ * The timing rules every booked time follows, for a new booking and for a
+ * booking moved to a new time
+ */
+export function bookingTimeErrors(startTime: Date, endTime: Date): string[] {
+  const errors: string[] = []
+
+  // Step 4: End time must be after start time
+  if (endTime <= startTime) {
+    errors.push('End time must be after start time')
+  }
+
+  // Step 5: Validate duration
+  const durationMs = endTime.getTime() - startTime.getTime()
+  const durationMinutes = Math.round(durationMs / 60000)
+
+  if (!VALID_DURATIONS.includes(durationMinutes)) {
+    errors.push(`Invalid duration: ${durationMinutes} minutes. Valid durations: ${VALID_DURATIONS.join(', ')}`)
+  }
+
+  // Step 6: Validate slot granularity (must start on 0, 15, 30, or 45 minutes)
+  const startMinutes = startTime.getMinutes()
+  if (!VALID_SLOT_MINUTES.includes(startMinutes)) {
+    errors.push(`Booking must start on :00, :15, :30, or :45. Got :${startMinutes.toString().padStart(2, '0')}`)
+  }
+
+  // Step 7: Booking cannot be too far in the future
+  const maxFutureDate = new Date()
+  maxFutureDate.setDate(maxFutureDate.getDate() + MAX_FUTURE_DAYS)
+
+  if (startTime > maxFutureDate) {
+    errors.push(`Booking cannot be more than ${MAX_FUTURE_DAYS} days in the future`)
+  }
+
+  return errors
 }
 
 export function readIntakeAnswers(value: unknown): { answers?: IntakeAnswer[]; error?: string } {
