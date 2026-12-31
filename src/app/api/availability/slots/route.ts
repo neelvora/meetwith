@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { computeAvailability } from '@/lib/availability/computeSlots'
+import { computeAvailability, slotLookupProblem } from '@/lib/availability/computeSlots'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { getDefaultAvailabilityRules } from '@/lib/availability/defaults'
 import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const startParam = searchParams.get('start')
   const endParam = searchParams.get('end')
-  const duration = parseInt(searchParams.get('duration') || '30', 10)
+  const duration = Number(searchParams.get('duration') || '30')
   const username = searchParams.get('username')
   const eventTypeSlug = searchParams.get('eventType')
 
@@ -39,6 +39,11 @@ export async function GET(request: NextRequest) {
   const end = endParam
     ? new Date(endParam)
     : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+
+  const problem = slotLookupProblem(duration, start, end)
+  if (problem) {
+    return NextResponse.json({ error: problem }, { status: 400 })
+  }
 
   let calendarAccounts: CalendarAccount[] = []
   let availabilityRules: AvailabilityRule[] = []

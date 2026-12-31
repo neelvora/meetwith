@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeAvailableSlots } from '@/lib/availability/computeSlots'
+import { computeAvailability, computeAvailableSlots } from '@/lib/availability/computeSlots'
 import type { AvailabilityRule } from '@/types'
 
 /**
@@ -176,5 +176,38 @@ describe('computeAvailableSlots - Timezone Bug', () => {
     }
 
     expect(earlyMorningSlots.length).toBe(0)
+  })
+})
+
+describe('computeAvailability - slot loop bounds', () => {
+  const rules: AvailabilityRule[] = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+    id: String(weekday), user_id: 'test', name: 'Default', weekday, start_time: '09:00', end_time: '17:00', is_active: true, created_at: '',
+  }))
+  const day = getNextWeekday(1)
+
+  function compute(slotDuration: number, end = toEndOfDay(day)) {
+    return computeAvailability({
+      userId: 'test',
+      calendarAccounts: [],
+      availabilityRules: rules,
+      timezone: 'America/Chicago',
+      dateRange: { start: day, end },
+      slotDuration,
+      minNoticeHours: 0,
+    })
+  }
+
+  it.each([0.5, Number.NaN, 0, -30])('refuses a slot length of %s minutes', async (slotDuration) => {
+    await expect(compute(slotDuration)).rejects.toThrow(RangeError)
+  })
+
+  it('refuses a range longer than a month', async () => {
+    const tenYears = new Date(day.getTime() + 3650 * 86_400_000)
+    await expect(compute(30, tenYears)).rejects.toThrow(RangeError)
+  })
+
+  it('still builds a normal day', async () => {
+    const { slots } = await compute(30)
+    expect(slots.filter((s) => s.available).length).toBeGreaterThan(0)
   })
 })

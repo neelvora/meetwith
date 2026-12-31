@@ -28,6 +28,32 @@ export interface ComputeSlotsParams {
 /** Shown to a visitor when we cannot see the host's calendar. */
 export const BOOKING_PAUSED_REASON = 'Booking is paused while a calendar reconnects.'
 
+export const MIN_SLOT_MINUTES = 5
+export const MAX_SLOT_MINUTES = 24 * 60
+export const MAX_RANGE_DAYS = 31
+
+/**
+ * Why a slot lookup cannot run, or null when it can. A slot length that is
+ * not a whole number of minutes above zero never reaches the end of a day's
+ * window, so the slot loop would never finish.
+ */
+export function slotLookupProblem(slotDuration: number, start: Date, end: Date): string | null {
+  if (
+    !Number.isInteger(slotDuration) ||
+    slotDuration < MIN_SLOT_MINUTES ||
+    slotDuration > MAX_SLOT_MINUTES
+  ) {
+    return 'Invalid duration'
+  }
+
+  const rangeMs = end.getTime() - start.getTime()
+  if (Number.isNaN(rangeMs) || rangeMs <= 0 || rangeMs > MAX_RANGE_DAYS * 24 * 60 * 60 * 1000) {
+    return 'Invalid date range'
+  }
+
+  return null
+}
+
 interface BusyLookup {
   busy: FreeBusyTimeSlot[]
   /** Set when one of the connected calendars could not be read at all. */
@@ -273,6 +299,11 @@ export async function computeAvailability(
     existingBookings = [],
     bookedPeriods = [],
   } = params
+
+  const problem = slotLookupProblem(slotDuration, dateRange.start, dateRange.end)
+  if (problem) {
+    throw new RangeError(problem)
+  }
 
   // Get all busy periods from calendars
   const { busy: busyPeriods, unreadableAccountId } = await getBusyPeriods(
