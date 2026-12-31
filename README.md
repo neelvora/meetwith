@@ -20,7 +20,7 @@ the landing page and I will add you. The code runs on its own with your own keys
 - **Optional AI helpers** - With `OPENAI_API_KEY` set, gpt-4o-mini drafts event type
   descriptions, a follow-up email after a booking, and tips about your availability
   settings. Without the key these are off.
-- **Self-hostable** - Next.js 16, Supabase, TypeScript, MIT licensed.
+- **Self-hostable** - Next.js 16, Supabase, TypeScript, AGPL-3.0 licensed.
 
 ### Not finished
 
@@ -217,7 +217,8 @@ const { available } = await res.json()
 
 ## License
 
-MIT License. Use it for your own projects.
+AGPL-3.0. You can use it and host it yourself. If you run a changed copy for other people,
+you have to publish your changes under the same license. The full text is in [LICENSE](LICENSE).
 
 ## Author
 
