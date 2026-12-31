@@ -4,6 +4,7 @@ import type { JWT } from 'next-auth/jwt'
 import GoogleProvider from 'next-auth/providers/google'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import bcrypt from 'bcryptjs'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { createDefaultAvailabilityRules } from '@/lib/availability/defaults'
 import { upsertGoogleCalendarAccount } from '@/lib/calendar/storeAccount'
@@ -24,6 +25,35 @@ function grantsCalendarAccess(scope?: string): boolean {
 function signInProvider(token: JWT): string {
   if (typeof token.signInProvider === 'string') return token.signInProvider
   return token.accessToken ? 'google' : 'credentials'
+}
+
+/**
+ * Webhooks and other calendars the unproven password holder may have pointed
+ * at themselves. Switched off, never deleted, so the owner can turn theirs back on.
+ */
+async function switchOffClaimedAccountSetup(db: SupabaseClient, userId: string, googleEmail: string): Promise<void> {
+  const { error: webhookError } = await db
+    .from('webhooks')
+    .update({ is_active: false })
+    .eq('user_id', userId)
+  if (webhookError) throw webhookError
+
+  const { data: calendars, error: readError } = await db
+    .from('calendar_accounts')
+    .select('id, account_email')
+    .eq('user_id', userId)
+  if (readError) throw readError
+
+  const otherIds = ((calendars ?? []) as Array<{ id: string; account_email: string | null }>)
+    .filter((row) => row.account_email?.toLowerCase() !== googleEmail.toLowerCase())
+    .map((row) => row.id)
+  if (otherIds.length === 0) return
+
+  const { error: calendarError } = await db
+    .from('calendar_accounts')
+    .update({ write_to_calendar: false, include_in_availability: false, updated_at: new Date().toISOString() })
+    .in('id', otherIds)
+  if (calendarError) throw calendarError
 }
 
 export const authOptions: NextAuthOptions = {
@@ -134,6 +164,14 @@ export const authOptions: NextAuthOptions = {
           // Google just proved who owns this address. A password set on it
           // before anyone proved that may belong to someone else, so drop it.
           if (signInProvider(token) === 'google' && existingUser.password_hash && !existingUser.email_verified) {
+            // Before the password is cleared, so a failure is retried on the next Google sign-in
+            try {
+              await switchOffClaimedAccountSetup(supabaseAdmin, existingUser.id, token.email)
+            } catch (setupError) {
+              console.error('Error switching off webhooks and calendars on a claimed account:', setupError)
+              throw new Error('Could not link this Google account')
+            }
+
             const { error: clearError } = await supabaseAdmin
               .from('users')
               .update({ password_hash: null, email_verified: true, auth_provider: 'google' })

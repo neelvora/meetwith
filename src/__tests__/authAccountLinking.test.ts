@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import bcrypt from 'bcryptjs'
 import { getServerSession } from 'next-auth'
 import { encode, type JWT } from 'next-auth/jwt'
-import { FakeSupabase } from './helpers/fakeSupabase'
+import { FakeSupabase, type Row } from './helpers/fakeSupabase'
 
 const { db, upsertGoogleCalendarAccount } = vi.hoisted(() => ({
   db: { current: null as unknown as import('./helpers/fakeSupabase').FakeSupabase },
@@ -71,6 +71,25 @@ async function serverSession(token: JWT) {
 async function passwordSession() {
   const user = (await authorize(EMAIL, ATTACKER_PASSWORD)) as { id: string; email: string }
   return jwt({ token: { email: user.email, sub: user.id }, user, account: { ...CREDENTIALS_ACCOUNT, providerAccountId: user.id } })
+}
+
+// What the password holder could have set up before anyone proved the address
+function seedResidue() {
+  db.current.tables.webhooks = [
+    { id: 'hook-1', user_id: 'user-1', url: 'https://hooks.example.net/a', is_active: true },
+    { id: 'hook-2', user_id: 'user-1', url: 'https://hooks.example.net/b', is_active: true },
+    { id: 'hook-other', user_id: 'user-2', url: 'https://hooks.example.org/c', is_active: true },
+  ]
+  db.current.tables.calendar_accounts = [
+    { id: 'cal-other-email', user_id: 'user-1', provider: 'google', provider_account_id: 'other-google', account_email: 'someone-else@example.net', write_to_calendar: true, include_in_availability: true },
+    { id: 'cal-no-email', user_id: 'user-1', provider: 'google', provider_account_id: 'no-email', account_email: null, write_to_calendar: false, include_in_availability: true },
+    { id: 'cal-same-email', user_id: 'user-1', provider: 'google', provider_account_id: 'google-123', account_email: EMAIL.toUpperCase(), calendar_id: 'work', write_to_calendar: false, include_in_availability: true },
+    { id: 'cal-other-user', user_id: 'user-2', provider: 'google', provider_account_id: 'their-google', account_email: 'them@example.org', write_to_calendar: true, include_in_availability: true },
+  ]
+}
+
+function calendar(id: string) {
+  return db.current.rows('calendar_accounts').find((row) => row.id === id)
 }
 
 describe('a Google sign-in on an email someone registered with a password', () => {
@@ -151,6 +170,62 @@ describe('a Google sign-in on an email someone registered with a password', () =
 
     expect(victimRow().password_hash).toBe(hash)
     expect(await authorize(EMAIL, ATTACKER_PASSWORD)).toMatchObject({ id: 'user-1' })
+  })
+
+  it('switches off the webhooks and other calendars the password holder set up, deleting nothing', async () => {
+    seedResidue()
+    let atUpsert: Row[] = []
+    upsertGoogleCalendarAccount.mockImplementation(async () => {
+      atUpsert = db.current.rows('calendar_accounts').map((row) => ({ ...row }))
+      return { setAsDefault: true }
+    })
+
+    await jwt({ token: { email: EMAIL, sub: 'google-123' }, account: GOOGLE_ACCOUNT })
+
+    expect(db.current.rows('webhooks')).toEqual([
+      expect.objectContaining({ id: 'hook-1', user_id: 'user-1', is_active: false }),
+      expect.objectContaining({ id: 'hook-2', user_id: 'user-1', is_active: false }),
+      expect.objectContaining({ id: 'hook-other', user_id: 'user-2', is_active: true }),
+    ])
+    expect(calendar('cal-other-email')).toMatchObject({ write_to_calendar: false, include_in_availability: false })
+    expect(calendar('cal-no-email')).toMatchObject({ write_to_calendar: false, include_in_availability: false })
+    expect(calendar('cal-same-email')).toMatchObject({ write_to_calendar: false, include_in_availability: true })
+    expect(calendar('cal-other-user')).toMatchObject({ write_to_calendar: true, include_in_availability: true })
+    expect(db.current.rows('calendar_accounts')).toHaveLength(4)
+    // Already off by the time the Google calendar is stored
+    expect(atUpsert.find((row) => row.id === 'cal-other-email')).toMatchObject({ write_to_calendar: false })
+  })
+
+  it('makes the claiming Google calendar the one bookings are written to', async () => {
+    seedResidue()
+    const actual = await vi.importActual<typeof import('@/lib/calendar/storeAccount')>('@/lib/calendar/storeAccount')
+    upsertGoogleCalendarAccount.mockImplementation(actual.upsertGoogleCalendarAccount)
+
+    await jwt({ token: { email: EMAIL, sub: 'google-123' }, account: GOOGLE_ACCOUNT })
+
+    const writers = db.current.rows('calendar_accounts').filter((row) => row.user_id === 'user-1' && row.write_to_calendar)
+    expect(writers).toEqual([expect.objectContaining({ provider_account_id: 'google-123', account_email: EMAIL })])
+  })
+
+  it('keeps the password when the webhooks cannot be switched off, so the next Google sign-in tries again', async () => {
+    seedResidue()
+    const hash = victimRow().password_hash
+    db.current.failNext('webhooks', 'update')
+
+    await expect(jwt({ token: { email: EMAIL, sub: 'google-123' }, account: GOOGLE_ACCOUNT })).rejects.toThrow()
+
+    expect(victimRow().password_hash).toBe(hash)
+    expect(upsertGoogleCalendarAccount).not.toHaveBeenCalled()
+  })
+
+  it('leaves webhooks and calendars alone for an account whose email is already verified', async () => {
+    seedResidue()
+    victimRow().email_verified = true
+
+    await jwt({ token: { email: EMAIL, sub: 'google-123' }, account: GOOGLE_ACCOUNT })
+
+    expect(db.current.rows('webhooks').every((row) => row.is_active === true)).toBe(true)
+    expect(calendar('cal-other-email')).toMatchObject({ write_to_calendar: true, include_in_availability: true })
   })
 
   it('does not look up the password for a Google session', async () => {
