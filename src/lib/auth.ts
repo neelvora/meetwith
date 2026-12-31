@@ -1,5 +1,6 @@
 import { getServerSession } from 'next-auth'
 import type { NextAuthOptions } from 'next-auth'
+import type { JWT } from 'next-auth/jwt'
 import GoogleProvider from 'next-auth/providers/google'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import bcrypt from 'bcryptjs'
@@ -11,6 +12,12 @@ import { upsertGoogleCalendarAccount } from '@/lib/calendar/storeAccount'
 function grantsCalendarAccess(scope?: string): boolean {
   if (!scope) return false
   return scope.includes('calendar.readonly') || scope.includes('calendar.events')
+}
+
+/** How this session signed in. Older sessions only carry an access token when Google issued them. */
+function signInProvider(token: JWT): string {
+  if (typeof token.signInProvider === 'string') return token.signInProvider
+  return token.accessToken ? 'google' : 'credentials'
 }
 
 export const authOptions: NextAuthOptions = {
@@ -77,6 +84,13 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
+    async signIn({ account, profile }) {
+      // Linking a Google sign-in to an existing account relies on Google having verified the address
+      if (account?.provider === 'google') {
+        return (profile as { email_verified?: boolean } | undefined)?.email_verified === true
+      }
+      return true
+    },
     async jwt({ token, account, user }) {
       // For credentials login, user object contains our DB user
       if (user?.id && !account) {
@@ -89,17 +103,46 @@ export const authOptions: NextAuthOptions = {
         token.refreshToken = account.refresh_token
         token.expiresAt = account.expires_at
         token.providerAccountId = account.providerAccountId
+        token.signInProvider = account.provider
       }
       
+      // A password session ends once its account no longer has a password
+      if (!account && token.dbUserId && supabaseAdmin && signInProvider(token) === 'credentials') {
+        const { data: row, error } = await supabaseAdmin
+          .from('users')
+          .select('password_hash')
+          .eq('id', token.dbUserId as string)
+          .maybeSingle()
+
+        if (error) {
+          console.error('Error checking password session:', error)
+        } else if (!row?.password_hash) {
+          throw new Error('This password no longer signs in to this account')
+        }
+      }
+
       // Look up or create user in database and store the DB UUID (for Google OAuth)
       if (token.email && supabaseAdmin && !token.dbUserId) {
         const { data: existingUser } = await supabaseAdmin
           .from('users')
-          .select('id')
+          .select('id, password_hash, email_verified')
           .eq('email', token.email)
           .single()
         
         if (existingUser) {
+          // Google just proved who owns this address. A password set on it
+          // before anyone proved that may belong to someone else, so drop it.
+          if (signInProvider(token) === 'google' && existingUser.password_hash && !existingUser.email_verified) {
+            const { error: clearError } = await supabaseAdmin
+              .from('users')
+              .update({ password_hash: null, email_verified: true, auth_provider: 'google' })
+              .eq('id', existingUser.id)
+
+            if (clearError) {
+              console.error('Error clearing unverified password:', clearError)
+              throw new Error('Could not link this Google account')
+            }
+          }
           token.dbUserId = existingUser.id
         } else {
           // Create user with auto-generated UUID (Google OAuth users)

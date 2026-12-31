@@ -18,5 +18,6 @@ declare module 'next-auth/jwt' {
     expiresAt?: number
     userId?: string
     providerAccountId?: string
+    signInProvider?: string
   }
 }
