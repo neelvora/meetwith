@@ -125,13 +125,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Host not found' }, { status: 404 })
     }
 
-    // Only one of this host's own active services can be booked
+    // Only one of this host's own active services set to repeat can be booked
     const { data: eventType } = await supabaseAdmin
       .from('event_types')
       .select('*')
       .eq('id', eventTypeId)
       .eq('user_id', userData.id)
       .eq('is_active', true)
+      .eq('is_recurring', true)
       .maybeSingle()
 
     if (!eventType) {

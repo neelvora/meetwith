@@ -30,6 +30,7 @@ import { GET, POST } from '@/app/api/bookings/recurring/route'
 const FREE_ID = '11111111-1111-4111-8111-111111111111'
 const PAID_ID = '22222222-2222-4222-8222-222222222222'
 const FOREIGN_ID = '33333333-3333-4333-8333-333333333333'
+const SINGLE_ID = '44444444-4444-4444-8444-444444444444'
 
 const allDay = (userId: string) =>
   [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
@@ -82,9 +83,10 @@ describe('booking a recurring series', () => {
         { id: 'other', username: 'them', name: 'Other', email: 'other@example.com', timezone: 'America/Chicago' },
       ],
       event_types: [
-        { id: FREE_ID, user_id: 'host', name: 'Intro call', is_active: true, is_paid: false, duration_minutes: 30 },
-        { id: PAID_ID, user_id: 'host', name: 'Site build', is_active: true, is_paid: true, price_cents: 25000, currency: 'usd', duration_minutes: 30 },
-        { id: FOREIGN_ID, user_id: 'other', name: 'Their call', is_active: true, is_paid: false, duration_minutes: 30 },
+        { id: FREE_ID, user_id: 'host', name: 'Intro call', is_active: true, is_recurring: true, is_paid: false, duration_minutes: 30 },
+        { id: PAID_ID, user_id: 'host', name: 'Site build', is_active: true, is_recurring: true, is_paid: true, price_cents: 25000, currency: 'usd', duration_minutes: 30 },
+        { id: FOREIGN_ID, user_id: 'other', name: 'Their call', is_active: true, is_recurring: true, is_paid: false, duration_minutes: 30 },
+        { id: SINGLE_ID, user_id: 'host', name: 'One-off call', is_active: true, is_recurring: false, is_paid: false, duration_minutes: 30 },
       ],
       availability_rules: [...allDay('host'), ...allDay('other')],
     })
@@ -130,6 +132,19 @@ describe('booking a recurring series', () => {
 
   it("refuses another host's service on this host's page", async () => {
     const res = await post(series({ eventTypeId: FOREIGN_ID }))
+    expect(res.status).toBe(404)
+    expectNothingBooked()
+  })
+
+  it('refuses a service the host has not set to repeat and books nothing', async () => {
+    const res = await post(series({ eventTypeId: SINGLE_ID }))
+    expect(res.status).toBe(404)
+    expectNothingBooked()
+  })
+
+  it('refuses a service with no repeat setting at all and books nothing', async () => {
+    delete db.current.rows('event_types').find((row) => row.id === SINGLE_ID)!.is_recurring
+    const res = await post(series({ eventTypeId: SINGLE_ID }))
     expect(res.status).toBe(404)
     expectNothingBooked()
   })
