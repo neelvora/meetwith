@@ -255,6 +255,42 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Generate new tokens for the rescheduled booking
+    const newCancellationToken = randomBytes(32).toString('hex')
+    const newRescheduleToken = randomBytes(32).toString('hex')
+
+    // The write matches this link and a confirmed booking, so a second request
+    // sent at the same time, or one that lands after a cancel, changes nothing
+    const { data: updatedBooking, error: updateError } = await supabaseAdmin
+      .from('bookings')
+      .update({
+        start_time: newStart.toISOString(),
+        end_time: newEnd.toISOString(),
+        duration_minutes: lengthMinutes,
+        cancellation_token: newCancellationToken,
+        reschedule_token: newRescheduleToken,
+        reschedule_count: (booking.reschedule_count || 0) + 1,
+        rescheduled_from_id: booking.id,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', booking.id)
+      .eq('reschedule_token', token)
+      .eq('status', 'confirmed')
+      .select()
+      .maybeSingle()
+
+    if (updateError) {
+      console.error('Error updating booking:', updateError)
+      return NextResponse.json({ error: 'Failed to reschedule booking' }, { status: 500 })
+    }
+
+    if (!updatedBooking) {
+      return NextResponse.json(
+        { error: 'This booking changed while it was being moved. Open the newest link to try again.' },
+        { status: 409 }
+      )
+    }
+
     // Get write calendar for updating the event
     const { data: writeCalendar } = await supabaseAdmin
       .from('calendar_accounts')
@@ -264,7 +300,6 @@ export async function POST(request: NextRequest) {
       .single()
 
     let newMeetLink = booking.location
-    const newExternalEventId = booking.external_event_id
 
     // Update or create calendar event
     if (writeCalendar && booking.external_event_id) {
@@ -317,32 +352,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Generate new tokens for the rescheduled booking
-    const newCancellationToken = randomBytes(32).toString('hex')
-    const newRescheduleToken = randomBytes(32).toString('hex')
-
-    // Update the booking with new times
-    const { data: updatedBooking, error: updateError } = await supabaseAdmin
-      .from('bookings')
-      .update({
-        start_time: newStart.toISOString(),
-        end_time: newEnd.toISOString(),
-        duration_minutes: lengthMinutes,
-        cancellation_token: newCancellationToken,
-        reschedule_token: newRescheduleToken,
-        reschedule_count: (booking.reschedule_count || 0) + 1,
-        rescheduled_from_id: booking.id,
-        location: newMeetLink,
-        external_event_id: newExternalEventId,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', booking.id)
-      .select()
-      .single()
-
-    if (updateError) {
-      console.error('Error updating booking:', updateError)
-      return NextResponse.json({ error: 'Failed to reschedule booking' }, { status: 500 })
+    if (newMeetLink !== booking.location) {
+      const { error: linkError } = await supabaseAdmin
+        .from('bookings')
+        .update({ location: newMeetLink })
+        .eq('id', booking.id)
+      if (linkError) console.error('Error saving the new Meet link:', linkError)
     }
 
     // An older booking of a phone or in person service can still hold a Meet link
