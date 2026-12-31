@@ -167,15 +167,30 @@ export const authOptions: NextAuthOptions = {
       if (token.email && supabaseAdmin && !token.dbUserId) {
         const { data: existingUser } = await supabaseAdmin
           .from('users')
-          .select('id, password_hash, email_verified')
+          .select('id, password_hash, email_verified, auth_provider')
           .eq('email', token.email)
           .single()
         
         if (existingUser) {
           // Google just proved who owns this address. A password set on it
           // before anyone proved that may belong to someone else, so drop it.
-          if (signInProvider(token) === 'google' && existingUser.password_hash && !existingUser.email_verified) {
-            // Before the password is cleared, so a failure is retried on the next Google sign-in
+          // A claim that stopped partway has no password left but is still unproven
+          const unproven = !existingUser.email_verified &&
+            (Boolean(existingUser.password_hash) || existingUser.auth_provider === 'email')
+          if (signInProvider(token) === 'google' && unproven) {
+            // The holder's password sessions end first, so nothing they send after this lands
+            if (existingUser.password_hash) {
+              const { error: endError } = await supabaseAdmin
+                .from('users')
+                .update({ password_hash: null })
+                .eq('id', existingUser.id)
+              if (endError) {
+                console.error('Error clearing unverified password:', endError)
+                throw new Error('Could not link this Google account')
+              }
+            }
+
+            // Before the account is marked proven, so a failure is retried on the next Google sign-in
             try {
               await switchOffClaimedAccountSetup(supabaseAdmin, existingUser.id, token.providerAccountId)
             } catch (setupError) {
@@ -186,7 +201,6 @@ export const authOptions: NextAuthOptions = {
             const { error: clearError } = await supabaseAdmin
               .from('users')
               .update({
-                password_hash: null,
                 email_verified: true,
                 auth_provider: 'google',
                 // Payouts would keep going to the Stripe account the holder connected
@@ -197,7 +211,7 @@ export const authOptions: NextAuthOptions = {
               .eq('id', existingUser.id)
 
             if (clearError) {
-              console.error('Error clearing unverified password:', clearError)
+              console.error('Error marking the claimed account proven:', clearError)
               throw new Error('Could not link this Google account')
             }
           }

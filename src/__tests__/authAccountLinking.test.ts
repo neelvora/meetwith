@@ -207,15 +207,18 @@ describe('a Google sign-in on an email someone registered with a password', () =
     expect(writers).toEqual([expect.objectContaining({ provider_account_id: 'google-123', account_email: EMAIL })])
   })
 
-  it('keeps the password when the webhooks cannot be switched off, so the next Google sign-in tries again', async () => {
+  it('keeps the account unproven when the webhooks cannot be switched off, so the next Google sign-in tries again', async () => {
     seedResidue()
-    const hash = victimRow().password_hash
     db.current.failNext('webhooks', 'update')
 
     await expect(jwt({ token: { email: EMAIL, sub: 'google-123' }, account: GOOGLE_ACCOUNT })).rejects.toThrow()
 
-    expect(victimRow().password_hash).toBe(hash)
+    expect(victimRow()).toMatchObject({ password_hash: null, email_verified: false })
     expect(upsertGoogleCalendarAccount).not.toHaveBeenCalled()
+
+    await jwt({ token: { email: EMAIL, sub: 'google-123' }, account: GOOGLE_ACCOUNT })
+    expect(victimRow()).toMatchObject({ email_verified: true })
+    expect(db.current.rows('webhooks').filter((row) => row.user_id === victimRow().id).every((row) => row.is_active === false)).toBe(true)
   })
 
   it('leaves webhooks and calendars alone for an account whose email is already verified', async () => {
