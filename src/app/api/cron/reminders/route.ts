@@ -8,7 +8,7 @@ interface ReminderBooking {
   start_time: string
   attendee_name: string
   attendee_email: string
-  meet_link: string | null
+  location: string | null
   event_types: {
     name: string
     duration_minutes: number
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
         end_time,
         attendee_name,
         attendee_email,
-        meet_link,
+        location,
         reminder_sent,
         event_types!inner (
           name,
@@ -126,7 +126,7 @@ export async function GET(request: NextRequest) {
           startTime: new Date(booking.start_time),
           duration: eventType.duration_minutes,
           timezone: user.timezone || 'America/Chicago',
-          meetLink: booking.meet_link || undefined,
+          meetLink: booking.location || undefined,
           bookingId: booking.id,
         })
 
