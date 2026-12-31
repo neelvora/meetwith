@@ -12,6 +12,7 @@ interface UserProfile {
   image?: string
   brand_color: string
   business_name: string
+  show_live_status: boolean
   welcome_message: string
   notifications: {
     email_confirmations: boolean
@@ -45,6 +46,7 @@ export default function SettingsClient({ initialProfile }: Props) {
     image: initialProfile.image,
     brand_color: 'violet',
     business_name: '',
+    show_live_status: false,
     welcome_message: 'Welcome! Please select a time that works for you.',
     notifications: {
       email_confirmations: true,
@@ -59,6 +61,7 @@ export default function SettingsClient({ initialProfile }: Props) {
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle')
   const [originalUsername, setOriginalUsername] = useState<string>('')
   const [savedBusinessName, setSavedBusinessName] = useState('')
+  const [savedShowLiveStatus, setSavedShowLiveStatus] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
@@ -121,11 +124,13 @@ export default function SettingsClient({ initialProfile }: Props) {
             username,
             brand_color: data.settings.brand_color || prev.brand_color,
             business_name: data.settings.business_name || '',
+            show_live_status: data.settings.show_live_status === true,
             welcome_message: data.settings.welcome_message || prev.welcome_message,
             notifications: data.settings.notifications || prev.notifications,
           }))
           setOriginalUsername(username)
           setSavedBusinessName(data.settings.business_name || '')
+          setSavedShowLiveStatus(data.settings.show_live_status === true)
         }
       }
     } catch (error) {
@@ -138,6 +143,7 @@ export default function SettingsClient({ initialProfile }: Props) {
     setNotification(null)
     const businessName = profile.business_name.trim()
     const businessNameChanged = businessName !== savedBusinessName
+    const showLiveStatusChanged = profile.show_live_status !== savedShowLiveStatus
 
     try {
       const res = await fetch('/api/settings', {
@@ -148,6 +154,7 @@ export default function SettingsClient({ initialProfile }: Props) {
           profile: {
             name: profile.name,
             username: profile.username,
+            ...(showLiveStatusChanged ? { show_live_status: profile.show_live_status } : {}),
           },
           branding: {
             brand_color: profile.brand_color,
@@ -168,6 +175,7 @@ export default function SettingsClient({ initialProfile }: Props) {
       if (section === 'profile') {
         setOriginalUsername(profile.username)
         setUsernameStatus('idle')
+        setSavedShowLiveStatus(profile.show_live_status)
       }
 
       if (section === 'branding' && businessNameChanged) {
@@ -347,6 +355,30 @@ export default function SettingsClient({ initialProfile }: Props) {
             disabled
             className="opacity-60"
           />
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 gap-3">
+            <div className="flex-1">
+              <p className="font-medium text-gray-900 dark:text-white">Show my live status</p>
+              <p className="text-sm text-gray-500 dark:text-gray-500">
+                Lets other sites check whether you are free right now. It only says free or busy, never what the meeting is.
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Show my live status"
+              aria-pressed={profile.show_live_status}
+              onClick={() => setProfile(prev => ({ ...prev, show_live_status: !prev.show_live_status }))}
+              className={`w-12 h-7 rounded-full transition-all relative max-lg:before:absolute max-lg:before:inset-x-0 max-lg:before:-inset-y-2 shrink-0 self-end sm:self-auto ${
+                profile.show_live_status ? 'bg-violet-500' : 'bg-gray-300 dark:bg-gray-700'
+              }`}
+            >
+              <span
+                className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${
+                  profile.show_live_status ? 'left-6' : 'left-1'
+                }`}
+              />
+            </button>
+          </div>
 
           <div className="flex justify-end">
             <Button 
