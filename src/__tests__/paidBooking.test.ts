@@ -119,6 +119,13 @@ describe('booking a free or paid event type', () => {
     expect(db.current.rows('payments')).toHaveLength(0)
   })
 
+  it('hands the free booker the location the confirmation email names', async () => {
+    finalizeBooking.mockResolvedValue({ externalStatus: 'not_applicable', warnings: [], location: 'Phone call (512-555-0100)' })
+    const res = await post({ eventTypeId: FREE.id, ...slot() })
+    expect(res.status).toBe(200)
+    expect((await res.json()).location).toBe('Phone call (512-555-0100)')
+  })
+
   it('holds the time and sends a paid event type to Checkout without confirming', async () => {
     const times = slot()
     const res = await post({ eventTypeId: PAID.id, ...times })

@@ -30,6 +30,7 @@ interface BookingResponse {
   bookingId: string
   message: string
   meetLink?: string
+  location?: string
   calendarEventId?: string
   warnings?: string[]
   checkoutUrl?: string
@@ -309,6 +310,7 @@ export async function POST(request: NextRequest) {
           ? 'Booking created with warnings' 
           : 'Booking created successfully',
         meetLink: confirmed.meetLink,
+        location: confirmed.location,
         calendarEventId: confirmed.calendarEventId,
         warnings: confirmed.warnings.length > 0 ? confirmed.warnings : undefined,
       }

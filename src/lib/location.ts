@@ -19,11 +19,11 @@ export function describeLocation(locationType?: string | null, locationValue?: s
 }
 
 /**
- * The same words for the pages a visitor sees before booking, where the
- * owner's phone number stays private until the booking is made.
+ * The same words for the pages a visitor sees before booking: the kind of
+ * place only, never the number, link or address the owner entered.
  */
-export function describePublicLocation(locationType?: string | null, locationValue?: string | null): string {
-  return describeLocation(locationType, locationType === 'phone' ? null : locationValue)
+export function describePublicLocation(locationType?: string | null): string {
+  return describeLocation(locationType, null)
 }
 
 export function isGoogleMeet(locationType?: string | null): boolean {

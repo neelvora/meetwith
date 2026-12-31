@@ -30,9 +30,12 @@ describe('describeLocation', () => {
     expect(describeLocation('carrier_pigeon', 'roof')).toBe('Google Meet')
   })
 
-  it('keeps the phone number off the pages shown before booking', () => {
-    expect(describePublicLocation('phone', '512-555-0100')).toBe('Phone call')
-    expect(describePublicLocation('in_person', '100 Main St')).toBe('In person (100 Main St)')
+  it('names only the kind of place on the pages shown before booking', () => {
+    expect(describePublicLocation('phone')).toBe('Phone call')
+    expect(describePublicLocation('zoom')).toBe('Zoom')
+    expect(describePublicLocation('in_person')).toBe('In person')
+    expect(describePublicLocation('custom')).toBe('Location shared after booking')
+    expect(describePublicLocation(undefined)).toBe('Google Meet')
   })
 })
 
@@ -44,7 +47,6 @@ const phoneService = {
   color: 'violet',
   duration: 30,
   locationType: 'phone',
-  locationValue: '512-555-0100',
 }
 const slot = { date: '2030-01-07', start: '2030-01-07T15:00:00.000Z', end: '2030-01-07T15:30:00.000Z' }
 
@@ -89,7 +91,7 @@ describe('a phone call service in the booking flow', () => {
     render(
       <BookingForm
         username="host"
-        eventType={{ ...phoneService, locationType: 'google_meet', locationValue: '' }}
+        eventType={{ ...phoneService, locationType: 'google_meet' }}
         selectedSlot={slot}
         hostName="Host"
         onBack={() => {}}
@@ -99,10 +101,10 @@ describe('a phone call service in the booking flow', () => {
     expect(screen.getByText('Google Meet (link will be provided)')).toBeInTheDocument()
   })
 
-  it('gives the number on the confirmation', () => {
+  it('gives the number on the confirmation from the booking the server returned', () => {
     render(
       <BookingConfirmation
-        booking={{ id: 'bk-1' }}
+        booking={{ id: 'bk-1', location: 'Phone call (512-555-0100)' }}
         eventType={phoneService}
         selectedSlot={slot}
         attendeeName="Visitor"
@@ -115,10 +117,25 @@ describe('a phone call service in the booking flow', () => {
     expect(screen.queryByText(/Google Meet \(link in calendar invite\)/)).toBeNull()
   })
 
+  it('names only the kind of place on the confirmation when the server sent no location', () => {
+    render(
+      <BookingConfirmation
+        booking={{ id: 'bk-1' }}
+        eventType={phoneService}
+        selectedSlot={slot}
+        attendeeName="Visitor"
+        attendeeEmail="visitor@example.com"
+        hostName="Host"
+        calendarInvite={true}
+      />
+    )
+    expect(screen.getByText('Phone call')).toBeInTheDocument()
+  })
+
   it('offers no Meet on the confirmation even when the booking carries a Meet link', () => {
     render(
       <BookingConfirmation
-        booking={{ id: 'bk-1', meetLink: 'https://meet.google.com/abc-defg-hij' }}
+        booking={{ id: 'bk-1', meetLink: 'https://meet.google.com/abc-defg-hij', location: 'Phone call (512-555-0100)' }}
         eventType={phoneService}
         selectedSlot={slot}
         attendeeName="Visitor"
@@ -136,7 +153,7 @@ describe('a phone call service in the booking flow', () => {
     render(
       <BookingConfirmation
         booking={{ id: 'bk-1', meetLink: 'https://meet.google.com/abc-defg-hij' }}
-        eventType={{ ...phoneService, locationType: undefined, locationValue: undefined }}
+        eventType={{ ...phoneService, locationType: undefined }}
         selectedSlot={slot}
         attendeeName="Visitor"
         attendeeEmail="visitor@example.com"

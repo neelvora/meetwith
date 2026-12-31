@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { paidBookingState } from '@/app/api/bookings/[id]/payment-status/route'
 import PaidBookingStatus from './PaidBookingStatus'
 import { displayName, loadBusinessName } from '@/lib/branding'
+import { describeLocation } from '@/lib/location'
 
 interface PaidBookingPageProps {
   params: Promise<{ username: string; bookingId: string }>
@@ -65,6 +66,11 @@ export default async function PaidBookingPage({ params, searchParams }: PaidBook
   }
 
   const businessName = await loadBusinessName(supabaseAdmin, user.id)
+  // Having the Checkout link is not proof of payment, so the full location
+  // waits until the booking is confirmed
+  const location = booking.status === 'confirmed' && booking.event_types
+    ? describeLocation(booking.event_types.location_type, booking.event_types.location_value)
+    : null
 
   return (
     <PaidBookingStatus
@@ -74,12 +80,12 @@ export default async function PaidBookingPage({ params, searchParams }: PaidBook
       sessionId={session}
       initialState={paidBookingState(booking)}
       initialMeetLink={booking.location}
+      initialLocation={location}
       initialCalendarInvite={Boolean(booking.external_event_id)}
       eventType={{
         name: booking.event_types?.name || 'Meeting',
         duration: booking.duration_minutes,
         locationType: booking.event_types?.location_type || undefined,
-        locationValue: booking.event_types?.location_value || undefined,
       }}
       selectedSlot={{
         start: booking.start_time,
