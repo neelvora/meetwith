@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import type { BookingEventType } from '@/lib/analytics'
+import { checkRateLimit, getClientId, RATE_LIMITS } from '@/lib/rateLimit'
 
 const MAX_BODY_BYTES = 2048
 const MAX_USERNAME_LENGTH = 100
@@ -55,6 +56,14 @@ function invalidRequest() {
 
 export async function POST(request: NextRequest) {
   try {
+    const limit = checkRateLimit(`analytics:${getClientId(request)}`, RATE_LIMITS.analytics)
+    if (!limit.success) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': limit.resetIn.toString() } }
+      )
+    }
+
     if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return invalidRequest()
     const text = await request.text()
     if (Buffer.byteLength(text) > MAX_BODY_BYTES) return invalidRequest()

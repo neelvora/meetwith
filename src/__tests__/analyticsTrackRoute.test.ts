@@ -112,3 +112,19 @@ describe('analytics track route refuses everything else', () => {
     expect(db.current.rows('booking_events')).toHaveLength(0)
   })
 })
+
+describe('analytics track route rate limit', () => {
+  it('answers 429 after 60 posts a minute from one address', async () => {
+    const headers = { 'x-forwarded-for': '203.0.113.9' }
+    for (let i = 0; i < 60; i++) {
+      expect((await post(event('page_view'), headers)).status).toBe(200)
+    }
+
+    const refused = await post(event('page_view'), headers)
+
+    expect(refused.status).toBe(429)
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(db.current.rows('booking_events')).toHaveLength(60)
+    expect((await post(event('page_view'))).status).toBe(200)
+  })
+})

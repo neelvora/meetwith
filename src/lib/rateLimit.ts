@@ -152,4 +152,7 @@ export const RATE_LIMITS = {
 
   // Inquiry creation - same budget as a booking, each one mails the owner
   inquiry: { limit: 10, windowSec: 60 }, // 10 inquiries per minute per IP
+
+  // Analytics events - a booking page sends a few per visit
+  analytics: { limit: 60, windowSec: 60 }, // 60 events per minute per IP
 } as const
