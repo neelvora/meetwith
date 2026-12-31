@@ -145,6 +145,39 @@ describe('rescheduling a booking', () => {
     expect(same.status).toBe(200)
   })
 
+  it('keeps the booked length after the host makes the service longer', async () => {
+    seed()
+    db.current.rows('event_types')[0].duration_minutes = 60
+
+    const longer = await reschedule('2030-03-05T16:00:00.000Z', '2030-03-05T17:00:00.000Z')
+    expect(longer.status).toBe(400)
+    expect(stored()).toEqual({ start: START, end: END, count: 0 })
+
+    const same = await reschedule('2030-03-05T16:00:00.000Z', '2030-03-05T16:30:00.000Z')
+    expect(same.status).toBe(200)
+    expect(stored()).toEqual({ start: '2030-03-05T16:00:00.000Z', end: '2030-03-05T16:30:00.000Z', count: 1 })
+    expect(db.current.rows('bookings')[0].duration_minutes).toBe(30)
+  })
+
+  it('keeps the booked length after the host makes the service shorter', async () => {
+    seed({ end_time: '2030-03-04T17:00:00.000Z', duration_minutes: 60 })
+
+    const shorter = await reschedule('2030-03-05T16:00:00.000Z', '2030-03-05T16:30:00.000Z')
+    expect(shorter.status).toBe(400)
+
+    const same = await reschedule('2030-03-05T16:00:00.000Z', '2030-03-05T17:00:00.000Z')
+    expect(same.status).toBe(200)
+    expect(db.current.rows('bookings')[0].duration_minutes).toBe(60)
+  })
+
+  it('uses the booked span when the booking has no stored length', async () => {
+    seed({ end_time: '2030-03-04T17:00:00.000Z', duration_minutes: null })
+
+    const same = await reschedule('2030-03-05T16:00:00.000Z', '2030-03-05T17:00:00.000Z')
+    expect(same.status).toBe(200)
+    expect(db.current.rows('bookings')[0].duration_minutes).toBe(60)
+  })
+
   it('refuses a meeting that has already started', async () => {
     seed({ start_time: '2030-03-01T11:45:00.000Z', end_time: '2030-03-01T12:15:00.000Z' })
     const res = await reschedule('2030-03-05T16:00:00.000Z', '2030-03-05T16:30:00.000Z')

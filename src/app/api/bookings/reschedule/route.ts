@@ -159,9 +159,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Maximum reschedule limit reached' }, { status: 400 })
     }
 
-    // The meeting keeps its length: its service's, or its own span when the
-    // service is gone. The new time follows the same rules as a new booking.
-    const lengthMinutes: number = booking.event_types?.duration_minutes ?? Math.round(
+    // The meeting keeps the length it was booked at, even if the host has
+    // since changed the service. The new time follows the same rules as a new booking.
+    const lengthMinutes: number = booking.duration_minutes ?? Math.round(
       (new Date(booking.end_time).getTime() - new Date(booking.start_time).getTime()) / 60000
     )
     if (Math.round((newEnd.getTime() - newStart.getTime()) / 60000) !== lengthMinutes) {
