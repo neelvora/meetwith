@@ -50,8 +50,8 @@ import { POST } from '@/app/api/bookings/route'
 import { startPaidBooking } from '@/lib/payments/checkout'
 
 const HOST = { id: 'host', email: 'neelbvora@gmail.com', name: 'Neel', timezone: 'America/Chicago', username: 'svc', stripe_account_id: null }
-const FREE = { id: '11111111-1111-4111-8111-111111111111', user_id: 'host', name: 'Intro call', is_paid: false, price_cents: null }
-const PAID = { id: '22222222-2222-4222-8222-222222222222', user_id: 'host', name: 'Site build', is_paid: true, price_cents: 25000, currency: 'usd', deliverable: 'A site' }
+const FREE = { id: '11111111-1111-4111-8111-111111111111', user_id: 'host', name: 'Intro call', is_active: true, is_paid: false, price_cents: null }
+const PAID = { id: '22222222-2222-4222-8222-222222222222', user_id: 'host', name: 'Site build', is_active: true, is_paid: true, price_cents: 25000, currency: 'usd', deliverable: 'A site' }
 
 function slot(daysAhead = 7, hour = 10) {
   const start = new Date()
@@ -196,6 +196,41 @@ describe('booking a free or paid event type', () => {
 
     expect(res.status).toBe(200)
     expect(createCheckoutSession.mock.calls[0][0].hostStripeAccountId).toBe('acct_123')
+  })
+})
+
+describe('which service a booking is for', () => {
+  const OTHER_HOST = { ...HOST, id: 'other', email: 'other@example.com', username: 'them' }
+  const THEIR_FREE = { ...FREE, id: '33333333-3333-4333-8333-333333333333', user_id: 'other' }
+  const RETIRED_FREE = { ...FREE, id: '44444444-4444-4444-8444-444444444444', is_active: false }
+
+  beforeEach(() => {
+    // This host only sells the paid service
+    db.current = new FakeSupabase({ users: [HOST, OTHER_HOST], event_types: [PAID, THEIR_FREE, RETIRED_FREE] })
+    createCheckoutSession.mockReset()
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.stripe.test/cs_test_4', sessionId: 'cs_test_4' })
+    finalizeBooking.mockReset()
+    finalizeBooking.mockResolvedValue({ externalStatus: 'not_applicable', warnings: [] })
+  })
+
+  it.each([
+    ['no service at all', {}, 400],
+    ["another host's free service", { eventTypeId: THEIR_FREE.id }, 404],
+    ['a service the host turned off', { eventTypeId: RETIRED_FREE.id }, 404],
+  ])('refuses %s instead of confirming a free booking', async (_label, service, status) => {
+    const res = await post({ ...service, ...slot(11, 10) })
+
+    expect(res.status).toBe(status)
+    expect(db.current.rows('bookings')).toHaveLength(0)
+    expect(finalizeBooking).not.toHaveBeenCalled()
+  })
+
+  it('still sends the paid service to Checkout', async () => {
+    const res = await post({ eventTypeId: PAID.id, ...slot(11, 11) })
+
+    expect(res.status).toBe(200)
+    expect((await res.json()).paymentPending).toBe(true)
+    expect(db.current.rows('bookings')[0].status).toBe('pending')
   })
 })
 

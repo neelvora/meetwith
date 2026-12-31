@@ -89,6 +89,15 @@ export async function POST(request: NextRequest) {
       linkCode,
     } = validation.data
 
+    // The service decides the price, so a booking without one cannot be
+    // told apart from a free booking on a host who only sells paid work
+    if (!eventTypeId) {
+      return NextResponse.json(
+        { error: 'Validation failed', details: ['eventTypeId: Service is required'] },
+        { status: 400 }
+      )
+    }
+
     // Default response for when DB is not configured
     let response: BookingResponse = {
       success: true,
@@ -113,15 +122,17 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      // 2. Get the event type details (if provided)
-      let eventType = null
-      if (eventTypeId) {
-        const { data: et } = await supabaseAdmin
-          .from('event_types')
-          .select('*')
-          .eq('id', eventTypeId)
-          .single()
-        eventType = et
+      // 2. The service, from this host's own active services only
+      const { data: eventType } = await supabaseAdmin
+        .from('event_types')
+        .select('*')
+        .eq('id', eventTypeId)
+        .eq('user_id', user.id)
+        .eq('is_active', true)
+        .maybeSingle()
+
+      if (!eventType) {
+        return NextResponse.json({ error: 'Service not found' }, { status: 404 })
       }
 
       const storedLinkCode = await knownLinkCode(supabaseAdmin, user.id, linkCode)
