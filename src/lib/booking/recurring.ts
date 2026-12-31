@@ -154,7 +154,7 @@ export function validateRecurrenceConfig(config: RecurrenceConfig): { valid: boo
     }
     
     for (const day of config.days) {
-      if (typeof day !== 'number' || day < 0 || day > 6) {
+      if (!Number.isInteger(day) || day < 0 || day > 6) {
         return { valid: false, error: 'Invalid day value (must be 0-6)' }
       }
     }
@@ -165,8 +165,8 @@ export function validateRecurrenceConfig(config: RecurrenceConfig): { valid: boo
   }
   
   if (config.endType === 'count') {
-    if (!config.count || config.count < 1 || config.count > 52) {
-      return { valid: false, error: 'Count must be between 1 and 52' }
+    if (!Number.isInteger(config.count) || config.count! < 1 || config.count! > 52) {
+      return { valid: false, error: 'Count must be a whole number between 1 and 52' }
     }
   }
   

@@ -14,8 +14,18 @@ import { reportEmailResult } from '@/lib/email/send'
 import { displayName, loadBusinessName } from '@/lib/branding'
 import { isPaidEventType } from '@/lib/payments/checkout'
 import { isGoogleMeet } from '@/lib/location'
+import { validateBookingRequest } from '@/lib/booking/validateRequest'
+import {
+  TURNSTILE_TOKEN_FIELD,
+  turnstileRejection,
+  verifyTurnstile,
+} from '@/lib/turnstile'
+
+// One request books at most this many meetings
+const MAX_SERIES_MEETINGS = 12
 
 interface CreateRecurringRequest {
+  username: string
   eventTypeId: string
   recurrence: RecurrenceConfig
   firstSlotStart: string
@@ -39,20 +49,44 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body: CreateRecurringRequest = await request.json()
+    const body = await request.json()
+
+    // Same bot check as a single booking, before anything is read or written
+    const turnstile = await verifyTurnstile(body?.[TURNSTILE_TOKEN_FIELD], clientId)
+    if (!turnstile.ok) {
+      return turnstileRejection(turnstile, `recurring booking from ${clientId}`)
+    }
+
     const {
+      username,
       eventTypeId,
       recurrence,
       firstSlotStart,
       firstSlotEnd,
-      attendeeName,
-      attendeeEmail,
       attendeeTimezone,
-      notes,
-    } = body
+    } = (body ?? {}) as CreateRecurringRequest
 
-    // Validate required fields
-    if (!eventTypeId || !recurrence || !firstSlotStart || !firstSlotEnd || !attendeeName || !attendeeEmail) {
+    // The first meeting has to pass every check a single booking does
+    const firstMeeting = {
+      username,
+      eventTypeId,
+      startTime: firstSlotStart,
+      endTime: firstSlotEnd,
+      attendeeName: body?.attendeeName,
+      attendeeEmail: body?.attendeeEmail,
+      attendeeTimezone,
+      notes: body?.notes,
+    }
+    const validation = validateBookingRequest(firstMeeting)
+    if (!validation.valid || !validation.data) {
+      return NextResponse.json(
+        { error: 'Validation failed', details: validation.errors },
+        { status: 400 }
+      )
+    }
+    const { attendeeName, attendeeEmail, notes } = validation.data
+
+    if (!eventTypeId || !recurrence || typeof recurrence !== 'object') {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
@@ -68,22 +102,37 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (recurrence.endType === 'count' && recurrence.count! > MAX_SERIES_MEETINGS) {
+      return NextResponse.json(
+        { error: `A series can have at most ${MAX_SERIES_MEETINGS} meetings` },
+        { status: 400 }
+      )
+    }
+
     if (!supabaseAdmin) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 })
     }
 
-    // Get event type and user info
-    const { data: eventType, error: eventTypeError } = await supabaseAdmin
-      .from('event_types')
-      .select(`
-        *,
-        users (id, username, name, email, timezone)
-      `)
-      .eq('id', eventTypeId)
-      .eq('is_active', true)
-      .single()
+    const { data: userData } = await supabaseAdmin
+      .from('users')
+      .select('id, username, name, email, timezone')
+      .eq('username', validation.data.username)
+      .maybeSingle()
 
-    if (eventTypeError || !eventType) {
+    if (!userData) {
+      return NextResponse.json({ error: 'Host not found' }, { status: 404 })
+    }
+
+    // Only one of this host's own active services can be booked
+    const { data: eventType } = await supabaseAdmin
+      .from('event_types')
+      .select('*')
+      .eq('id', eventTypeId)
+      .eq('user_id', userData.id)
+      .eq('is_active', true)
+      .maybeSingle()
+
+    if (!eventType) {
       return NextResponse.json({ error: 'Event type not found' }, { status: 404 })
     }
 
@@ -95,9 +144,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const userData = eventType.users as unknown as { id: string; username: string; name: string; email: string; timezone: string } | null
-    if (!userData) {
-      return NextResponse.json({ error: 'Host not found' }, { status: 404 })
+    const meetingMinutes = Math.round(
+      (new Date(firstSlotEnd).getTime() - new Date(firstSlotStart).getTime()) / 60000
+    )
+    if (meetingMinutes !== eventType.duration_minutes) {
+      return NextResponse.json(
+        { error: 'This time does not match the length of the service' },
+        { status: 400 }
+      )
     }
 
     const userId = userData.id
@@ -108,11 +162,31 @@ export async function POST(request: NextRequest) {
       new Date(firstSlotStart),
       new Date(firstSlotEnd),
       recurrence,
-      hostTimezone
+      hostTimezone,
+      MAX_SERIES_MEETINGS
     )
 
     if (recurringSlots.length === 0) {
       return NextResponse.json({ error: 'Could not generate recurring slots' }, { status: 400 })
+    }
+
+    // Every meeting in the series meets the single booking rules, including
+    // how far ahead it can be booked
+    for (const slot of recurringSlots) {
+      const meeting = validateBookingRequest({
+        ...firstMeeting,
+        startTime: slot.start.toISOString(),
+        endTime: slot.end.toISOString(),
+      })
+      if (!meeting.valid) {
+        return NextResponse.json(
+          {
+            error: 'Validation failed',
+            details: meeting.errors.map((error) => `Meeting ${slot.index}: ${error}`),
+          },
+          { status: 400 }
+        )
+      }
     }
 
     // Get availability rules and calendar accounts for validation
