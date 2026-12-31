@@ -74,6 +74,24 @@ describe('sign-in page callbackUrl', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard/calendars'))
   })
 
+  it('keeps a full URL on this site as its path', async () => {
+    search.current = new URLSearchParams({ callbackUrl: `${window.location.origin}/dashboard/calendars?tab=2` }).toString()
+    render(<SignInPage />)
+
+    fillAndSubmit()
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard/calendars?tab=2'))
+  })
+
+  it('passes a full URL on this site to Google sign-in as its path', () => {
+    search.current = new URLSearchParams({ callbackUrl: `${window.location.origin}/dashboard/calendars` }).toString()
+    render(<SignInPage />)
+
+    fireEvent.click(screen.getByText('Continue with Google'))
+
+    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/dashboard/calendars' })
+  })
+
   it('passes only a safe callbackUrl to Google sign-in', () => {
     search.current = new URLSearchParams({ callbackUrl: '//evil.example' }).toString()
     render(<SignInPage />)
