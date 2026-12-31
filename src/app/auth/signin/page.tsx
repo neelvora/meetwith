@@ -7,11 +7,12 @@ import { signIn } from 'next-auth/react'
 import { Calendar, Mail, Lock, User, AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { Button, Input } from '@/components/ui'
 import { TurnstileWidget, type TurnstileHandle } from '@/components/TurnstileWidget'
+import { safeCallbackUrl } from '@/lib/callbackUrl'
 
 function SignInForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const callbackUrl = searchParams.get('callbackUrl') || '/dashboard'
+  const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'))
   const error = searchParams.get('error')
   
   const [isSignUp, setIsSignUp] = useState(false)
